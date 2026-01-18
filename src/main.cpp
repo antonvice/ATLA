@@ -16,12 +16,16 @@ int main() {
   SetTargetFPS(144); // Unlock FPS to see the speed
 
   Grid grid(SIM_W, SIM_H);
+  ElementID currentElement = SAND;
 
   Image img = GenImageColor(SIM_W, SIM_H, BLACK);
   Texture2D tex = LoadTextureFromImage(img);
   SetTextureFilter(tex, TEXTURE_FILTER_POINT);
 
-  ElementID currentElement = SAND;
+  Shader waterShader = LoadShader(0, "assets/shaders/water.fs");
+  int timeLoc = GetShaderLocation(waterShader, "time");
+  float runTime = 0.0f;
+
   int brushSize = 5;
   Vector2 lastMousePos = {-1, -1};
 
@@ -115,6 +119,8 @@ int main() {
 
     // --- Update ---
     grid.update();
+    runTime += GetFrameTime();
+    SetShaderValue(waterShader, timeLoc, &runTime, SHADER_UNIFORM_FLOAT);
 
     // --- Rendering ---
     Color *pixels = (Color *)img.data;
@@ -126,8 +132,10 @@ int main() {
     BeginDrawing();
     ClearBackground({15, 15, 18, 255}); // Darker background
 
+    BeginShaderMode(waterShader);
     DrawTexturePro(tex, {0, 0, (float)SIM_W, (float)SIM_H},
                    {0, 0, (float)W_WIDTH, (float)W_HEIGHT}, {0, 0}, 0, WHITE);
+    EndShaderMode();
 
     // Visualize Active Chunks (Debugging "Oblivion")
     if (IsKeyDown(KEY_C)) {

@@ -187,6 +187,11 @@ ElementID Grid::getPixel(int x, int y) const {
   return cells[getIndex(x, y)];
 }
 
+bool Grid::isSolid(int x, int y) const {
+  ElementID id = getPixel(x, y);
+  return (id == ROCK || id == SAND || id == MUD || id == WOOD || id == METAL);
+}
+
 bool Grid::isEmpty(int x, int y) const { return getPixel(x, y) == EMPTY; }
 
 bool Grid::canMoveTo(int x, int y, ElementID myId) const {
@@ -208,6 +213,28 @@ void Grid::movePixel(int x1, int y1, int x2, int y2) {
   // Wake chunks for both positions
   wakeNeighbors(x1, y1);
   wakeNeighbors(x2, y2);
+}
+
+std::vector<Vector2> Grid::getChunkVertices(int cx, int cy) {
+  std::vector<Vector2> vertices;
+  int startX = cx * CHUNK_SIZE;
+  int startY = cy * CHUNK_SIZE;
+  int endX = std::min(startX + CHUNK_SIZE, width);
+  int endY = std::min(startY + CHUNK_SIZE, height);
+
+  for (int y = startY; y < endY; y++) {
+    for (int x = startX; x < endX; x++) {
+      if (isSolid(x, y)) {
+        // If it's an edge pixel (has a non-solid neighbor)
+        if (!isSolid(x, y - 1) || !isSolid(x, y + 1) || !isSolid(x - 1, y) ||
+            !isSolid(x + 1, y)) {
+          // Convert to world coordinates (scaled for physics)
+          vertices.push_back({(float)x, (float)y});
+        }
+      }
+    }
+  }
+  return vertices;
 }
 
 void Grid::handleReactions(int x, int y) {

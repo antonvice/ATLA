@@ -2,6 +2,7 @@
 #define GRID_H
 
 #include "Elements.h"
+#include "raylib.h"
 #include <atomic>
 #include <mutex>
 #include <vector>
@@ -10,8 +11,9 @@
 // CHUNK_SIZE moved into Grid class as static constexpr
 
 struct Chunk {
-  bool active = true;      // Should this chunk be updated?
-  bool nextActive = false; // State for the next frame
+  bool active;
+  bool nextActive;
+  bool dirty; // For physics re-voxelization
   // int movingBits = 0;      // Optional: sub-chunk activity - Removed based on
   // diff interpretation
 };
@@ -42,9 +44,13 @@ public:
   void clear();
   void setPixel(int x, int y, ElementID id);
   ElementID getPixel(int x, int y) const;
+  bool isSolid(int x, int y) const;
   bool isEmpty(int x, int y) const;
   bool canMoveTo(int x, int y, ElementID myId) const;
   void movePixel(int x1, int y1, int x2, int y2);
+
+  // Boundary extraction for physics
+  std::vector<Vector2> getChunkVertices(int cx, int cy);
 
   void handleReactions(int x, int y);
 
