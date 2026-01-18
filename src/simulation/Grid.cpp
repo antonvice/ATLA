@@ -171,16 +171,6 @@ void Grid::handleReactions(int x, int y) {
       wakeNeighbors(nx, ny);
       return;
     }
-
-    // Interaction: Water + Water -> Mud (Rare chance sediment simulation)
-    if (current == WATER && neighbor == WATER) {
-      if (GetRandomValue(0, 10000) == 0) {
-        cells[getIndex(x, y)] = MUD;
-        updated[getIndex(x, y)] = 1;
-        wakeNeighbors(x, y);
-        return;
-      }
-    }
   }
 }
 

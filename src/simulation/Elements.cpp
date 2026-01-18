@@ -40,11 +40,11 @@ void MovableSolidBehavior::update(int x, int y, Grid &grid) const {
 
 // --- LiquidBehavior Implementation ---
 void LiquidBehavior::update(int x, int y, Grid &grid) const {
-  // Try to move down
+  // 1. Try to move down
   if (grid.canMoveTo(x, y + 1, getID())) {
     grid.movePixel(x, y, x, y + 1);
   }
-  // Try diagonals down
+  // 2. Try diagonals down
   else {
     int dir = (GetRandomValue(0, 1) == 0) ? -1 : 1;
     if (grid.canMoveTo(x + dir, y + 1, getID())) {
@@ -52,17 +52,13 @@ void LiquidBehavior::update(int x, int y, Grid &grid) const {
     } else if (grid.canMoveTo(x - dir, y + 1, getID())) {
       grid.movePixel(x, y, x - dir, y + 1);
     }
-    // Try horizontal dispersion
+    // 3. Horizontal flow (No tunnelling)
     else {
-      int dispersion = PROPS[getID()].dispersion;
-      for (int i = 1; i <= dispersion; i++) {
-        if (grid.canMoveTo(x + dir * i, y, getID())) {
-          grid.movePixel(x, y, x + dir * i, y);
-          break;
-        } else if (grid.canMoveTo(x - dir * i, y, getID())) {
-          grid.movePixel(x, y, x - dir * i, y);
-          break;
-        }
+      // Check only adjacent to keep mass together
+      if (grid.canMoveTo(x + dir, y, getID())) {
+        grid.movePixel(x, y, x + dir, y);
+      } else if (grid.canMoveTo(x - dir, y, getID())) {
+        grid.movePixel(x, y, x - dir, y);
       }
     }
   }
