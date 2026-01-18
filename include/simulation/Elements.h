@@ -18,6 +18,9 @@ enum ElementID {
   SNOW,
   WOOD,
   METAL,
+  VOID,
+  FAN,
+  CLNE,
   COUNT
 };
 
@@ -28,6 +31,7 @@ struct ElementProps {
   int dispersion; // Horizontal movement for liquids
   bool isMovable;
   bool isGas;   // Rises instead of falls
+  bool isSolid; // Air field blocks or bounces off solid
   int lifetime; // For disappearing elements like fire/steam
 };
 

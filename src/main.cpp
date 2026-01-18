@@ -65,6 +65,20 @@ int main() {
     brushSize = std::max(1, std::min(50, brushSize));
 
     Vector2 m = GetMousePosition();
+
+    // --- Airbending Gust (Middle Click or 'A' key) ---
+    if (IsMouseButtonDown(MOUSE_MIDDLE_BUTTON) || IsKeyDown(KEY_A)) {
+      static Vector2 lastM = m;
+      float forceX = (m.x - lastM.x) * 0.2f;
+      float forceY = (m.y - lastM.y) * 0.2f;
+      grid.applyAirGust((int)m.x / SCALE, (int)m.y / SCALE, forceX, forceY);
+      lastM = m;
+
+      // Visual effect for air
+      DrawCircleGradient(m.x, m.y, 40, Fade(LIGHTGRAY, 0.3f),
+                         Fade(LIGHTGRAY, 0.0f));
+    }
+
     if (IsMouseButtonDown(MOUSE_LEFT_BUTTON) ||
         IsMouseButtonDown(MOUSE_RIGHT_BUTTON)) {
       ElementID toPaint =
@@ -120,9 +134,10 @@ int main() {
       for (int cy = 0; cy < grid.chunkHeight; cy++) {
         for (int cx = 0; cx < grid.chunkWidth; cx++) {
           if (grid.chunks[cy * grid.chunkWidth + cx].active) {
-            DrawRectangleLines(cx * CHUNK_SIZE * SCALE, cy * CHUNK_SIZE * SCALE,
-                               CHUNK_SIZE * SCALE, CHUNK_SIZE * SCALE,
-                               Fade(GREEN, 0.3f));
+            DrawRectangleLines(cx * Grid::CHUNK_SIZE * SCALE,
+                               cy * Grid::CHUNK_SIZE * SCALE,
+                               Grid::CHUNK_SIZE * SCALE,
+                               Grid::CHUNK_SIZE * SCALE, Fade(GREEN, 0.3f));
           }
         }
       }

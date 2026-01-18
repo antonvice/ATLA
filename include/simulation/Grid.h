@@ -7,26 +7,38 @@
 #include <vector>
 
 // Optimization Constants
-const int CHUNK_SIZE = 16;
+// CHUNK_SIZE moved into Grid class as static constexpr
 
 struct Chunk {
   bool active = true;      // Should this chunk be updated?
   bool nextActive = false; // State for the next frame
-  int movingBits = 0;      // Optional: sub-chunk activity
+  // int movingBits = 0;      // Optional: sub-chunk activity - Removed based on
+  // diff interpretation
+};
+
+struct AirCell {
+  float pressure;
+  float vx, vy;
 };
 
 class Grid {
 public:
   int width, height;
   int chunkWidth, chunkHeight;
+  static constexpr int CHUNK_SIZE = 16;
+  static constexpr int AIR_SCALE = 8; // Air grid is 8x lower resolution
 
   std::vector<ElementID> cells;
-  std::vector<uint8_t> updated; // Use uint8_t for faster clearing
+  std::vector<unsigned char> updated; // Use unsigned char for faster clearing
   std::vector<Chunk> chunks;
+  std::vector<AirCell> airGrid;
+  int airW, airH;
 
   Grid(int w, int h);
 
   void update();
+  void updateAir();
+  void applyAirGust(int x, int y, float forceX, float forceY);
   void clear();
   void setPixel(int x, int y, ElementID id);
   ElementID getPixel(int x, int y) const;

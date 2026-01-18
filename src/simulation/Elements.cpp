@@ -3,19 +3,63 @@
 #include <iostream>
 
 const ElementProps PROPS[COUNT] = {
-    // Name,   Color,              Density, Disp, Move, Gas, Life
-    {"Air", {20, 20, 25, 0}, 0.0f, 0, false, false, 0},
-    {"Rock", {100, 100, 105, 255}, 100.0f, 0, false, false, 0},
-    {"Sand", {230, 190, 110, 255}, 2.0f, 0, true, false, 0},
-    {"Water", {40, 120, 250, 255}, 1.0f, 5, true, false, 0},
-    {"Mud", {80, 50, 20, 255}, 4.0f, 2, true, false, 0}, // Heavier as requested
-    {"Fire", {255, 100, 20, 255}, -1.0f, 3, true, true, 50},
-    {"Ice", {180, 220, 255, 255}, 90.0f, 0, false, false, 0},
-    {"Steam", {200, 200, 210, 150}, -0.5f, 5, true, true, 100},
-    {"Lava", {255, 60, 0, 255}, 5.0f, 1, true, false, 0},
-    {"Snow", {240, 245, 255, 255}, 0.5f, 0, true, false, 0},
-    {"Wood", {120, 80, 40, 255}, 95.0f, 0, false, false, 0},
-    {"Metal", {160, 165, 175, 255}, 150.0f, 0, false, false, 0},
+    // Name,   Color,              Density, Disp, Move, Gas, Solid, Life
+    {"Air", {20, 20, 25, 0}, 0.0f, 0, false, false, false, 0},
+    {"Rock", {100, 100, 105, 255}, 100.0f, 0, false, false, true, 0},
+    {"Sand", {230, 190, 110, 255}, 2.0f, 0, true, false, false, 0},
+    {"Water", {40, 120, 250, 255}, 1.0f, 5, true, false, false, 0},
+    {"Mud", {80, 50, 20, 255}, 4.0f, 2, true, false, false, 0},
+    {"Fire", {255, 100, 20, 255}, -1.0f, 3, true, true, false, 50},
+    {"Ice", {180, 220, 255, 255}, 90.0f, 0, false, false, true, 0},
+    {"Steam", {200, 200, 210, 150}, -0.5f, 5, true, true, false, 100},
+    {"Lava", {255, 60, 0, 255}, 5.0f, 1, true, false, false, 0},
+    {"Snow", {240, 245, 255, 255}, 0.5f, 0, true, false, false, 0},
+    {"Wood", {120, 80, 40, 255}, 95.0f, 0, false, false, true, 0},
+    {"Metal", {160, 165, 175, 255}, 150.0f, 0, false, false, true, 0},
+    {"Void", {40, 0, 40, 255}, 0.0f, 0, false, false, false, 0},
+    {"Fan", {80, 80, 100, 255}, 0.0f, 0, false, false, true, 0},
+    {"Clone", {255, 255, 0, 255}, 0.0f, 0, false, false, true, 0},
+};
+
+// Behavior classes
+class VoidBehavior : public ElementBehavior {
+public:
+  void update(int x, int y, Grid &grid) const override {
+    // Void eats neighbors
+    for (int dy = -1; dy <= 1; dy++) {
+      for (int dx = -1; dx <= 1; dx++) {
+        if (dx == 0 && dy == 0)
+          continue;
+        if (grid.getPixel(x + dx, y + dy) != EMPTY &&
+            grid.getPixel(x + dx, y + dy) != VOID) {
+          grid.setPixel(x + dx, y + dy, EMPTY);
+        }
+      }
+    }
+  }
+  ElementID getID() const override { return VOID; }
+};
+
+class FanBehavior : public ElementBehavior {
+public:
+  void update(int x, int y, Grid &grid) const override {
+    // Fans inject velocity into air grid
+    grid.applyAirGust(x, y, 2.0f, 0.0f); // Simple rightward fan for now
+  }
+  ElementID getID() const override { return FAN; }
+};
+
+class CloneBehavior : public ElementBehavior {
+public:
+  void update(int x, int y, Grid &grid) const override {
+    // TPT style clone: Produces whatever neighbor it touched first
+    // Simplified: just produces whatever is above it
+    ElementID target = grid.getPixel(x, y - 1);
+    if (target != EMPTY && target != CLNE) {
+      grid.setPixel(x, y + 1, target);
+    }
+  }
+  ElementID getID() const override { return CLNE; }
 };
 
 // Behavior instances
@@ -25,21 +69,16 @@ static MovableSolidBehavior movableSolidBehavior;
 static LiquidBehavior liquidBehavior;
 static GasBehavior gasBehavior;
 static FireBehavior fireBehavior;
+static VoidBehavior voidBehavior;
+static FanBehavior fanBehavior;
+static CloneBehavior cloneBehavior;
 
 const ElementBehavior *BEHAVIORS[COUNT] = {
-    &emptyBehavior,        // AIR
-    &solidBehavior,        // ROCK
-    &movableSolidBehavior, // SAND
-    &liquidBehavior,       // WATER
-    &liquidBehavior,       // MUD (Viscous liquid-like)
-    &fireBehavior,         // FIRE
-    &solidBehavior,        // ICE
-    &gasBehavior,          // STEAM
-    &liquidBehavior,       // LAVA
-    &movableSolidBehavior, // SNOW
-    &solidBehavior,        // WOOD
-    &solidBehavior,        // METAL
-};
+    &emptyBehavior,        &solidBehavior,  &movableSolidBehavior,
+    &liquidBehavior,       &liquidBehavior, &fireBehavior,
+    &solidBehavior,        &gasBehavior,    &liquidBehavior,
+    &movableSolidBehavior, &solidBehavior,  &solidBehavior,
+    &voidBehavior,         &fanBehavior,    &cloneBehavior};
 
 // --- MovableSolidBehavior Implementation ---
 void MovableSolidBehavior::update(int x, int y, Grid &grid) const {
@@ -77,7 +116,6 @@ void LiquidBehavior::update(int x, int y, Grid &grid) const {
 
 // --- GasBehavior Implementation ---
 void GasBehavior::update(int x, int y, Grid &grid) const {
-  // Gases rise (move up)
   if (grid.canMoveTo(x, y - 1, getID())) {
     grid.movePixel(x, y, x, y - 1);
   } else {
@@ -94,18 +132,12 @@ void GasBehavior::update(int x, int y, Grid &grid) const {
       }
     }
   }
-
-  // Lifetime logic: chance to dissipate
-  if (GetRandomValue(0, 100) < 5) {
+  if (GetRandomValue(0, 100) < 5)
     grid.setPixel(x, y, EMPTY);
-  }
 }
 
-// --- FireBehavior Implementation ---
 void FireBehavior::update(int x, int y, Grid &grid) const {
   GasBehavior::update(x, y, grid);
-
-  // Fire special: flicker colors or turn to smoke
   if (GetRandomValue(0, 100) < 15) {
     grid.setPixel(x, y, (GetRandomValue(0, 1) == 0) ? STEAM : EMPTY);
   }

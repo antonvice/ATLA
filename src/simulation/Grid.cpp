@@ -11,6 +11,10 @@ Grid::Grid(int w, int h) : width(w), height(h) {
   chunkWidth = (w + CHUNK_SIZE - 1) / CHUNK_SIZE;
   chunkHeight = (h + CHUNK_SIZE - 1) / CHUNK_SIZE;
   chunks.assign(chunkWidth * chunkHeight, Chunk{true, false});
+
+  airW = w / AIR_SCALE;
+  airH = h / AIR_SCALE;
+  airGrid.assign(airW * airH, AirCell{0, 0, 0});
 }
 
 void Grid::wakeChunk(int x, int y) {
@@ -32,7 +36,10 @@ void Grid::wakeNeighbors(int x, int y) {
 }
 
 void Grid::update() {
-  // 1. Prepare next state
+  // 1. Air Field Update
+  updateAir();
+
+  // 2. Prepare next state
   for (auto &chunk : chunks) {
     chunk.nextActive = false;
   }
@@ -53,6 +60,55 @@ void Grid::update() {
   for (int i = 0; i < chunks.size(); i++) {
     chunks[i].active = chunks[i].nextActive;
     chunks[i].nextActive = false;
+  }
+}
+
+void Grid::updateAir() {
+  // 1. Friction / Dissipation
+  for (auto &cell : airGrid) {
+    cell.vx *= 0.95f;
+    cell.vy *= 0.95f;
+    cell.pressure *= 0.98f;
+  }
+
+  // 2. Diffusion (High pressure pushes to low pressure)
+  // Basic implementation: neighbors average out
+  for (int ay = 1; ay < airH - 1; ay++) {
+    for (int ax = 1; ax < airW - 1; ax++) {
+      AirCell &c = airGrid[ay * airW + ax];
+
+      // Pressure to Velocity
+      float dx = airGrid[ay * airW + (ax - 1)].pressure -
+                 airGrid[ay * airW + (ax + 1)].pressure;
+      float dy = airGrid[(ay - 1) * airW + ax].pressure -
+                 airGrid[(ay + 1) * airW + ax].pressure;
+
+      c.vx += dx * 0.1f;
+      c.vy += dy * 0.1f;
+    }
+  }
+}
+
+void Grid::applyAirGust(int x, int y, float forceX, float forceY) {
+  int ax = x / AIR_SCALE;
+  int ay = y / AIR_SCALE;
+  if (ax < 0 || ax >= airW || ay < 0 || ay >= airH)
+    return;
+
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      int nax = ax + i;
+      int nay = ay + j;
+      if (nax >= 0 && nax < airW && nay >= 0 && nay < airH) {
+        AirCell &c = airGrid[nay * airW + nax];
+        c.vx += forceX;
+        c.vy += forceY;
+        c.pressure += (abs(forceX) + abs(forceY)) * 2.0f;
+
+        // Wake all chunks in this air region
+        wakeNeighbors(x + i * AIR_SCALE, y + j * AIR_SCALE);
+      }
+    }
   }
 }
 
@@ -95,12 +151,25 @@ void Grid::updateCell(int x, int y) {
     return;
 
   ElementID id = cells[idx];
-  if (id == EMPTY || id == ROCK)
+  if (id == EMPTY || id == ROCK || id == METAL)
     return;
 
-  // Direct access to behavior (optimized by skipping virtual overhead if
-  // possible, but we'll stick to the requested inheritance for now as the
-  // chunking is the bigger win)
+  // --- Apply Air Field Velocity ---
+  int ax = x / AIR_SCALE;
+  int ay = y / AIR_SCALE;
+  AirCell &air = airGrid[ay * airW + ax];
+
+  // Threshold to prevent jitter, but allow strong gusts to lift sand/water
+  if (abs(air.vx) > 0.5f || abs(air.vy) > 0.5f) {
+    int tx = x + (int)air.vx;
+    int ty = y + (int)air.vy;
+
+    if (canMoveTo(tx, ty, id)) {
+      movePixel(x, y, tx, ty);
+      return; // Air took priority this frame
+    }
+  }
+
   BEHAVIORS[id]->update(x, y, *this);
   handleReactions(x, y);
 }
