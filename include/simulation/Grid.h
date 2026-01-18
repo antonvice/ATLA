@@ -27,6 +27,7 @@ public:
   Grid(int w, int h);
 
   void update();
+  void clear();
   void setPixel(int x, int y, ElementID id);
   ElementID getPixel(int x, int y) const;
   bool isEmpty(int x, int y) const;

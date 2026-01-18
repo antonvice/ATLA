@@ -38,33 +38,34 @@ void Grid::update() {
   }
   std::fill(updated.begin(), updated.end(), 0);
 
-  // 2. Parallel Checkerboard Update (4 passes to avoid chunk border conflicts)
-  // Pass 0: (0,0), Pass 1: (1,0), Pass 2: (0,1), Pass 3: (1,1)
-  for (int pass = 0; pass < 4; pass++) {
-    int offX = pass % 2;
-    int offY = pass / 2;
-
-    // In a real "oblivion" optimization, we'd use a thread pool here.
-    // For simplicity and portability, we'll do it sequentially but chunk-based.
-    // This still gives a 10x-100x speedup due to "Sleeping Chunks".
-    for (int cy = offY; cy < chunkHeight; cy += 2) {
-      for (int cx = offX; cx < chunkWidth; cx += 2) {
-        if (chunks[cy * chunkWidth + cx].active) {
-          updateChunk(cx, cy);
-        }
+  // Simplified high-speed update pass
+  for (int cy = chunkHeight - 1; cy >= 0; cy--) {
+    int offX = (GetRandomValue(0, 1)); // Randomize horizontal chunk order
+    for (int i = 0; i < chunkWidth; i++) {
+      int cx = offX ? i : (chunkWidth - 1 - i);
+      if (chunks[cy * chunkWidth + cx].active) {
+        updateChunk(cx, cy);
       }
     }
   }
 
-  // 3. Finalize active state for next frame
+  // Prepare active state for next frame
+  for (int i = 0; i < chunks.size(); i++) {
+    chunks[i].active = chunks[i].nextActive;
+    chunks[i].nextActive = false;
+  }
+}
+
+void Grid::clear() {
+  std::fill(cells.begin(), cells.end(), EMPTY);
+  std::fill(updated.begin(), updated.end(), 0);
   for (auto &chunk : chunks) {
-    chunk.active = chunk.nextActive;
+    chunk.active = true; // Wake all to refresh
+    chunk.nextActive = false;
   }
 }
 
 void Grid::updateChunk(int cx, int cy) {
-  bool hasMovement = false;
-
   int startX = cx * CHUNK_SIZE;
   int startY = cy * CHUNK_SIZE;
   int endX = std::min(startX + CHUNK_SIZE, width);
@@ -142,10 +143,10 @@ void Grid::movePixel(int x1, int y1, int x2, int y2) {
 
 void Grid::handleReactions(int x, int y) {
   ElementID current = getPixel(x, y);
-  if (current == EMPTY)
+  if (current == EMPTY || updated[getIndex(x, y)])
     return;
 
-  // Check neighbors - only if anything happens
+  // Neighbors
   int dx[] = {0, 0, 1, -1};
   int dy[] = {1, -1, 0, 0};
 
@@ -153,12 +154,32 @@ void Grid::handleReactions(int x, int y) {
     int nx = x + dx[i];
     int ny = y + dy[i];
     ElementID neighbor = getPixel(nx, ny);
+    if (neighbor == ROCK)
+      continue;
+    int nIdx = getIndex(nx, ny);
+    if (updated[nIdx])
+      continue;
 
+    // Interaction: Water + Sand -> Mud
     if ((current == WATER && neighbor == SAND) ||
         (current == SAND && neighbor == WATER)) {
-      setPixel(x, y, MUD);
-      setPixel(nx, ny, MUD);
-      // setPixel already wakes chunks
+      cells[getIndex(x, y)] = MUD;
+      cells[nIdx] = MUD;
+      updated[getIndex(x, y)] = 1;
+      updated[nIdx] = 1;
+      wakeNeighbors(x, y);
+      wakeNeighbors(nx, ny);
+      return;
+    }
+
+    // Interaction: Water + Water -> Mud (Rare chance sediment simulation)
+    if (current == WATER && neighbor == WATER) {
+      if (GetRandomValue(0, 10000) == 0) {
+        cells[getIndex(x, y)] = MUD;
+        updated[getIndex(x, y)] = 1;
+        wakeNeighbors(x, y);
+        return;
+      }
     }
   }
 }

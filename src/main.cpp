@@ -1,4 +1,5 @@
 #include "raylib.h"
+#include "raymath.h"
 #include "simulation/Elements.h"
 #include "simulation/Grid.h"
 #include <iostream>
@@ -22,6 +23,7 @@ int main() {
 
   ElementID currentElement = SAND;
   int brushSize = 5;
+  Vector2 lastMousePos = {-1, -1};
 
   while (!WindowShouldClose()) {
     // --- Input ---
@@ -36,6 +38,10 @@ int main() {
     if (IsKeyPressed(KEY_ZERO))
       currentElement = EMPTY;
 
+    // ERASE ALL
+    if (IsKeyPressed(KEY_X))
+      grid.clear();
+
     float wheel = GetMouseWheelMove();
     brushSize += (int)wheel;
     if (IsKeyPressed(KEY_RIGHT_BRACKET))
@@ -44,21 +50,39 @@ int main() {
       brushSize--;
     brushSize = std::max(1, std::min(50, brushSize));
 
+    Vector2 m = GetMousePosition();
     if (IsMouseButtonDown(MOUSE_LEFT_BUTTON) ||
         IsMouseButtonDown(MOUSE_RIGHT_BUTTON)) {
-      Vector2 m = GetMousePosition();
-      int sx = (int)(m.x / SCALE);
-      int sy = (int)(m.y / SCALE);
       ElementID toPaint =
           IsMouseButtonDown(MOUSE_RIGHT_BUTTON) ? EMPTY : currentElement;
 
-      for (int dy = -brushSize; dy <= brushSize; dy++) {
-        for (int dx = -brushSize; dx <= brushSize; dx++) {
-          if (dx * dx + dy * dy <= brushSize * brushSize) {
-            grid.setPixel(sx + dx, sy + dy, toPaint);
+      // If we just clicked, start from current position
+      if (lastMousePos.x == -1)
+        lastMousePos = m;
+
+      // Simple line interpolation for smooth strokes
+      float dist = Vector2Distance(lastMousePos, m);
+      int steps = std::max(
+          1, (int)(dist / (brushSize * SCALE / 2.0f))); // adaptive steps
+
+      for (int i = 0; i <= steps; i++) {
+        float t = (steps == 0) ? 1.0f : (float)i / steps;
+        Vector2 pos = Vector2Lerp(lastMousePos, m, t);
+
+        int sx = (int)(pos.x / SCALE);
+        int sy = (int)(pos.y / SCALE);
+
+        for (int dy = -brushSize; dy <= brushSize; dy++) {
+          for (int dx = -brushSize; dx <= brushSize; dx++) {
+            if (dx * dx + dy * dy <= brushSize * brushSize) {
+              grid.setPixel(sx + dx, sy + dy, toPaint);
+            }
           }
         }
       }
+      lastMousePos = m;
+    } else {
+      lastMousePos = {-1, -1}; // Reset
     }
 
     // --- Update ---
@@ -72,7 +96,7 @@ int main() {
     UpdateTexture(tex, img.data);
 
     BeginDrawing();
-    ClearBackground(BLACK);
+    ClearBackground({15, 15, 18, 255}); // Darker background
 
     DrawTexturePro(tex, {0, 0, (float)SIM_W, (float)SIM_H},
                    {0, 0, (float)W_WIDTH, (float)W_HEIGHT}, {0, 0}, 0, WHITE);
@@ -90,19 +114,39 @@ int main() {
       }
     }
 
-    // UI
-    DrawRectangle(10, 10, 320, 160, Fade(BLACK, 0.6f));
-    DrawText(TextFormat("FPS: %d", GetFPS()), 20, 20, 20, GREEN);
-    DrawText(TextFormat("Element: %s", PROPS[currentElement].name.c_str()), 20,
-             45, 20, RAYWHITE);
-    DrawText(TextFormat("Brush Size: %d", brushSize), 20, 70, 20, RAYWHITE);
-    DrawText("Hold 'C' to see Active Chunks", 20, 100, 15, GRAY);
-    DrawText("1: Rock, 2: Sand, 3: Water, 4: Mud", 20, 120, 15, GRAY);
-    DrawText("0 / Right Click: Eraser", 20, 140, 15, GRAY);
+    // --- PREMIUM UI ---
+    // Main Panel
+    DrawRectangleRounded({10, 10, 340, 200}, 0.1f, 10, Fade(BLACK, 0.8f));
+    DrawRectangleRoundedLines({10, 10, 340, 200}, 0.1f, 10,
+                              Fade(RAYWHITE, 0.1f));
+
+    DrawText("ELEMENT CONTROL", 25, 25, 10, GRAY);
+    DrawText(TextFormat("%s", PROPS[currentElement].name.c_str()), 25, 40, 30,
+             PROPS[currentElement].color);
+
+    // Brush info
+    DrawText("BRUSH RADIUS", 25, 85, 10, GRAY);
+    DrawRectangle(25, 100, 310, 4, Fade(RAYWHITE, 0.1f));
+    DrawRectangle(25, 100, (int)(310 * (brushSize / 50.0f)), 4,
+                  PROPS[currentElement].color);
+    DrawText(TextFormat("%d px", brushSize), 25, 110, 15, RAYWHITE);
+
+    // Shortcuts
+    int yOff = 145;
+    DrawText("1-4: Select Element", 25, yOff, 15, GRAY);
+    DrawText("0 / Right-Click: Eraser", 25, yOff + 20, 15, GRAY);
+    DrawText("X: ERASE ALL", 25, yOff + 40, 15, {230, 80, 80, 255});
+
+    // Performance
+    DrawRectangleRounded({(float)W_WIDTH - 120, 10, 110, 40}, 0.2f, 10,
+                         Fade(BLACK, 0.8f));
+    DrawText(TextFormat("%d FPS", GetFPS()), W_WIDTH - 110, 20, 20,
+             (GetFPS() > 60 ? GREEN : MAROON));
 
     // Brush cursor
-    Vector2 m = GetMousePosition();
-    DrawCircleLines(m.x, m.y, brushSize * SCALE, Fade(WHITE, 0.5f));
+    DrawCircleLines(m.x, m.y, brushSize * SCALE,
+                    Fade(PROPS[currentElement].color, 0.6f));
+    DrawCircle(m.x, m.y, 2, WHITE);
 
     EndDrawing();
   }
