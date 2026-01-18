@@ -143,7 +143,8 @@ void Grid::movePixel(int x1, int y1, int x2, int y2) {
 
 void Grid::handleReactions(int x, int y) {
   ElementID current = getPixel(x, y);
-  if (current == EMPTY || updated[getIndex(x, y)])
+  int idx = getIndex(x, y); // Define idx here
+  if (current == EMPTY || updated[idx])
     return;
 
   // Neighbors
@@ -154,22 +155,61 @@ void Grid::handleReactions(int x, int y) {
     int nx = x + dx[i];
     int ny = y + dy[i];
     ElementID neighbor = getPixel(nx, ny);
-    if (neighbor == ROCK)
+    if (neighbor == ROCK || neighbor == METAL)
       continue;
     int nIdx = getIndex(nx, ny);
     if (updated[nIdx])
-      continue;
+      continue; // Added this check to prevent double updates
 
-    // Interaction: Water + Sand -> Mud
-    if ((current == WATER && neighbor == SAND) ||
-        (current == SAND && neighbor == WATER)) {
-      cells[getIndex(x, y)] = MUD;
-      cells[nIdx] = MUD;
-      updated[getIndex(x, y)] = 1;
-      updated[nIdx] = 1;
-      wakeNeighbors(x, y);
-      wakeNeighbors(nx, ny);
-      return;
+    // 1. LAVA REACTIONS (Extremely reactive)
+    if (current == LAVA) {
+      if (neighbor == WATER || neighbor == SNOW || neighbor == ICE) {
+        cells[idx] = ROCK;
+        cells[nIdx] = STEAM;
+        updated[idx] = 1;
+        updated[nIdx] = 1;
+        wakeNeighbors(x, y);
+        return;
+      }
+      if (neighbor == WOOD) {
+        cells[nIdx] = FIRE; // Lava burns wood
+        wakeNeighbors(nx, ny);
+      }
+    }
+
+    // 2. FIRE REACTIONS
+    if (current == FIRE) {
+      if (neighbor == WOOD) {
+        if (GetRandomValue(0, 100) > 90)
+          cells[nIdx] = FIRE; // Spreading
+      }
+      if (neighbor == WATER || neighbor == SNOW || neighbor == ICE) {
+        cells[idx] = STEAM;
+        if (neighbor != WATER)
+          cells[nIdx] = WATER; // Melt ice/snow
+        updated[idx] = 1;
+        wakeNeighbors(x, y);
+        return;
+      }
+    }
+
+    // 3. WATER REACTIONS
+    if (current == WATER) {
+      if (neighbor == SAND) {
+        cells[idx] = MUD;
+        cells[nIdx] = MUD;
+        updated[idx] = 1;
+        updated[nIdx] = 1;
+        wakeNeighbors(x, y);
+        return;
+      }
+      if (neighbor == LAVA) {
+        cells[idx] = STEAM;
+        cells[nIdx] = ROCK;
+        updated[idx] = 1;
+        updated[nIdx] = 1;
+        return;
+      }
     }
   }
 }

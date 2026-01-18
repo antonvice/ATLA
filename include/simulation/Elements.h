@@ -5,7 +5,21 @@
 #include <string>
 #include <vector>
 
-enum ElementID { EMPTY = 0, ROCK, SAND, WATER, MUD, COUNT };
+enum ElementID {
+  EMPTY = 0,
+  ROCK,
+  SAND,
+  WATER,
+  MUD,
+  FIRE,
+  ICE,
+  STEAM,
+  LAVA,
+  SNOW,
+  WOOD,
+  METAL,
+  COUNT
+};
 
 struct ElementProps {
   std::string name;
@@ -13,9 +27,10 @@ struct ElementProps {
   float density;
   int dispersion; // Horizontal movement for liquids
   bool isMovable;
+  bool isGas;   // Rises instead of falls
+  int lifetime; // For disappearing elements like fire/steam
 };
 
-// Singleton-style Element behaviors using inheritance
 class ElementBehavior {
 public:
   virtual ~ElementBehavior() = default;
@@ -47,10 +62,17 @@ public:
   ElementID getID() const override { return WATER; }
 };
 
-class MudBehavior : public MovableSolidBehavior {
+class GasBehavior : public ElementBehavior {
 public:
   void update(int x, int y, class Grid &grid) const override;
-  ElementID getID() const override { return MUD; }
+  ElementID getID() const override { return STEAM; }
+};
+
+// Derived behaviors for specific traits
+class FireBehavior : public GasBehavior {
+public:
+  void update(int x, int y, class Grid &grid) const override;
+  ElementID getID() const override { return FIRE; }
 };
 
 extern const ElementProps PROPS[COUNT];

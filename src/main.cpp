@@ -35,6 +35,20 @@ int main() {
       currentElement = WATER;
     if (IsKeyPressed(KEY_FOUR))
       currentElement = MUD;
+    if (IsKeyPressed(KEY_FIVE))
+      currentElement = FIRE;
+    if (IsKeyPressed(KEY_SIX))
+      currentElement = ICE;
+    if (IsKeyPressed(KEY_SEVEN))
+      currentElement = STEAM;
+    if (IsKeyPressed(KEY_EIGHT))
+      currentElement = LAVA;
+    if (IsKeyPressed(KEY_NINE))
+      currentElement = SNOW;
+    if (IsKeyPressed(KEY_W))
+      currentElement = WOOD;
+    if (IsKeyPressed(KEY_M))
+      currentElement = METAL;
     if (IsKeyPressed(KEY_ZERO))
       currentElement = EMPTY;
 
@@ -116,8 +130,8 @@ int main() {
 
     // --- PREMIUM UI ---
     // Main Panel
-    DrawRectangleRounded({10, 10, 340, 200}, 0.1f, 10, Fade(BLACK, 0.8f));
-    DrawRectangleRoundedLines({10, 10, 340, 200}, 0.1f, 10,
+    DrawRectangleRounded({10, 10, 360, 260}, 0.1f, 10, Fade(BLACK, 0.8f));
+    DrawRectangleRoundedLines({10, 10, 360, 260}, 0.1f, 10,
                               Fade(RAYWHITE, 0.1f));
 
     DrawText("ELEMENT CONTROL", 25, 25, 10, GRAY);
@@ -133,9 +147,12 @@ int main() {
 
     // Shortcuts
     int yOff = 145;
-    DrawText("1-4: Select Element", 25, yOff, 15, GRAY);
-    DrawText("0 / Right-Click: Eraser", 25, yOff + 20, 15, GRAY);
-    DrawText("X: ERASE ALL", 25, yOff + 40, 15, {230, 80, 80, 255});
+    DrawText("1-4: Rock, Sand, Water, Mud", 25, yOff, 13, GRAY);
+    DrawText("5-8: Fire, Ice, Steam, Lava", 25, yOff + 18, 13, GRAY);
+    DrawText("9, W, M: Snow, Wood, Metal", 25, yOff + 36, 13, GRAY);
+    DrawText("0: Eraser  |  X: ERASE ALL", 25, yOff + 54, 13,
+             {230, 80, 80, 255});
+    DrawText("Hold 'C' for Active Chunks", 25, yOff + 75, 12, DARKGRAY);
 
     // Performance
     DrawRectangleRounded({(float)W_WIDTH - 120, 10, 110, 40}, 0.2f, 10,
