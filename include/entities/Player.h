@@ -1,24 +1,51 @@
 #ifndef PLAYER_H
 #define PLAYER_H
 
+#include "abilities/BendingAbility.h"
+#include "abilities/ElementAbilities.h"
 #include "entities/Projectile.h"
 #include "raylib.h"
 #include "raymath.h"
 #include "simulation/Grid.h"
+#include <algorithm>
+#include <memory>
 
 enum class BenderClass { EARTH, FIRE, WATER, AIR };
 
 class Character {
+private:
+  std::unique_ptr<BendingAbility> ability;
+
 public:
   Vector2 pos;
   Vector2 vel = {0, 0};
   Vector2 size = {6.0f, 12.0f}; // Sim pixels
-  BenderClass affinity;
+  BenderClass affinity;         // Kept for display/debug
   float range = 150.0f;
   float health = 100.0f;
   bool isGrounded = false;
 
-  Character(Vector2 startPos, BenderClass el) : pos(startPos), affinity(el) {}
+  Character(Vector2 startPos, BenderClass el) : pos(startPos), affinity(el) {
+    setAffinity(el);
+  }
+
+  void setAffinity(BenderClass cls) {
+    affinity = cls;
+    switch (cls) {
+    case BenderClass::FIRE:
+      ability = std::make_unique<FireBending>();
+      break;
+    case BenderClass::AIR:
+      ability = std::make_unique<AirBending>();
+      break;
+    case BenderClass::EARTH:
+      ability = std::make_unique<EarthBending>();
+      break;
+    case BenderClass::WATER:
+      ability = std::make_unique<WaterBending>();
+      break;
+    }
+  }
 
   void update(Vector2 mousePos, bool actionPressed, bool moveLeft,
               bool moveRight, bool jump, Grid &grid, BendingManager &bm) {
@@ -31,13 +58,14 @@ public:
 
     // 2. Jumping
     if (jump && isGrounded) {
-      vel.y = -4.5f;
+      float jumpMult = ability ? ability->getJumpBoost() : 1.0f;
+      vel.y = -4.5f * jumpMult;
     }
 
-    if (actionPressed) {
+    if (actionPressed && ability) {
       float dist = Vector2Distance(pos, mousePos);
       if (dist < range) {
-        performBending(mousePos, grid, bm);
+        ability->performPrimary(mousePos, pos, grid, bm);
       }
     }
 
@@ -125,8 +153,14 @@ public:
     int sampleX = std::clamp((int)(pos.x + size.x / 2), 0, grid.width - 1);
     int sampleY = std::clamp((int)(pos.y + size.y / 2), 0, grid.height - 1);
     PixelData &pHeat = grid.getPixelData(sampleX, sampleY);
-    if (pHeat.temp > 80.0f) {
-      health -= (pHeat.temp - 80.0f) * 0.015f;
+
+    // Thermal resistance check
+    float resistance = ability ? ability->getHeatResistance() : 0.0f;
+    float damageThreshold =
+        80.0f + (resistance * 1000.0f); // 1.0 resistance makes threshold huge
+
+    if (pHeat.temp > damageThreshold) {
+      health -= (pHeat.temp - damageThreshold) * 0.015f;
     }
 
     // Decay velocity
@@ -182,46 +216,6 @@ public:
 
     DrawCircleLines(rec.x + rec.width / 2, rec.y + rec.height / 2,
                     range * scale, Fade(GRAY, 0.15f));
-  }
-
-private:
-  void performBending(Vector2 mousePos, Grid &grid, BendingManager &bm) {
-    switch (affinity) {
-    case BenderClass::EARTH:
-      // Earth lift: check if we are clicking solid ground
-      if (grid.isSolid((int)mousePos.x, (int)mousePos.y)) {
-        Vector2 vel = Vector2Normalize(Vector2Subtract(mousePos, pos));
-        vel = Vector2Scale(vel, 5.0f);
-        bm.spawnEarthPureCA(mousePos, vel, 12, grid);
-      }
-      break;
-    case BenderClass::FIRE: {
-      Vector2 vel = Vector2Normalize(Vector2Subtract(mousePos, pos));
-      vel = Vector2Scale(vel, 8.0f);
-      bm.spawnFirePureCA(pos, vel, 8, grid);
-    } break;
-    case BenderClass::AIR: {
-      Vector2 force =
-          Vector2Scale(Vector2Normalize(Vector2Subtract(mousePos, pos)), 3.0f);
-      grid.applyAirGust((int)mousePos.x, (int)mousePos.y, force.x, force.y);
-    } break;
-    case BenderClass::WATER:
-      // Water pull: shift water toward cursor
-      for (int dy = -10; dy <= 10; dy++) {
-        for (int dx = -10; dx <= 10; dx++) {
-          int wx = (int)mousePos.x + dx;
-          int wy = (int)mousePos.y + dy;
-          if (grid.getPixel(wx, wy) == WATER) {
-            Vector2 pull = Vector2Scale(Vector2Normalize(Vector2Subtract(
-                                            mousePos, {(float)wx, (float)wy})),
-                                        1.5f); // Increased scale slightly
-            grid.movePixel(wx, wy, wx + (int)roundf(pull.x),
-                           wy + (int)roundf(pull.y));
-          }
-        }
-      }
-      break;
-    }
   }
 };
 

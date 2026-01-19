@@ -155,13 +155,13 @@ int main() {
 
       // Class Selection (Override 1-4 in Player Mode)
       if (IsKeyPressed(KEY_ONE))
-        player.affinity = BenderClass::EARTH;
+        player.setAffinity(BenderClass::EARTH);
       if (IsKeyPressed(KEY_TWO))
-        player.affinity = BenderClass::FIRE;
+        player.setAffinity(BenderClass::FIRE);
       if (IsKeyPressed(KEY_THREE))
-        player.affinity = BenderClass::WATER;
+        player.setAffinity(BenderClass::WATER);
       if (IsKeyPressed(KEY_FOUR))
-        player.affinity = BenderClass::AIR;
+        player.setAffinity(BenderClass::AIR);
 
       Vector2 simMouse = {m.x / SCALE, m.y / SCALE};
       player.update(simMouse, IsMouseButtonDown(MOUSE_LEFT_BUTTON), moveLeft,
