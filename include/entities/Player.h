@@ -2,7 +2,7 @@
 #define PLAYER_H
 
 #include "abilities/BendingAbility.h"
-#include "abilities/ElementAbilities.h"
+// #include "abilities/ElementAbilities.h" // REMOVED CAUSE CYCLIC DEPENDENCY
 #include "entities/Projectile.h"
 #include "raylib.h"
 #include "raymath.h"
@@ -29,23 +29,7 @@ public:
     setAffinity(el);
   }
 
-  void setAffinity(BenderClass cls) {
-    affinity = cls;
-    switch (cls) {
-    case BenderClass::FIRE:
-      ability = std::make_unique<FireBending>();
-      break;
-    case BenderClass::AIR:
-      ability = std::make_unique<AirBending>();
-      break;
-    case BenderClass::EARTH:
-      ability = std::make_unique<EarthBending>();
-      break;
-    case BenderClass::WATER:
-      ability = std::make_unique<WaterBending>();
-      break;
-    }
-  }
+  void setAffinity(BenderClass cls);
 
   void update(Vector2 mousePos, bool actionPressed, bool moveLeft,
               bool moveRight, bool jump, Grid &grid, BendingManager &bm) {
@@ -62,8 +46,8 @@ public:
       vel.y = -4.5f * jumpMult;
     }
 
-    if (actionPressed && ability) {
-      ability->performPrimary(mousePos, pos, grid, bm);
+    if (ability) {
+      ability->processInput(actionPressed, mousePos, pos, grid, bm);
     }
 
     updatePhysics(grid);
@@ -75,8 +59,8 @@ public:
     int ay = (int)(pos.y + size.y / 2) / Grid::AIR_SCALE;
     if (ax >= 0 && ax < grid.airW && ay >= 0 && ay < grid.airH) {
       auto &air = grid.airGrid[ay * grid.airW + ax];
-      vel.x += air.vx * 0.05f;
-      vel.y += air.vy * 0.05f;
+      vel.x += air.vx * 0.005f;
+      vel.y += air.vy * 0.005f;
     }
 
     // 2. Gravity

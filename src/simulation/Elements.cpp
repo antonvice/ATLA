@@ -9,7 +9,8 @@ const ElementProps PROPS[COUNT] = {
     {"Sand", {230, 190, 110, 255}, 2.0f, 0, true, false, true, 0, 0.1f},
     {"Water", {40, 120, 250, 255}, 1.0f, 5, true, false, false, 0, 0.3f},
     {"Mud", {80, 50, 20, 255}, 1.5f, 2, true, false, true, 0, 0.2f},
-    {"Fire", {255, 100, 20, 255}, -1.0f, 3, true, true, false, 50, 0.5f},
+    // FIRE: Negative density to rise, Disp=3, Life=40 (shorter than smoke)
+    {"Fire", {255, 100, 20, 255}, -1.0f, 3, true, true, false, 40, 0.5f},
     {"Ice", {180, 220, 255, 255}, 0.9f, 0, true, false, true, 0, 0.4f},
     {"Steam", {200, 200, 210, 150}, -0.5f, 5, true, true, false, 100, 0.02f},
     {"Lava", {255, 60, 0, 255}, 1.3f, 2, true, false, false, 0, 0.5f},
@@ -21,7 +22,8 @@ const ElementProps PROPS[COUNT] = {
     {"Clone", {255, 255, 0, 255}, 0.0f, 0, false, false, true, 0, 0.1f},
     {"BWood", {180, 60, 20, 255}, 0.6f, 0, false, false, true, 300, 0.1f},
     {"Ash", {60, 60, 60, 255}, 0.1f, 0, true, false, true, 0, 0.1f},
-    {"Smoke", {40, 40, 45, 180}, -0.2f, 3, true, true, false, 80, 0.05f},
+    // SMOKE: Low negative density, High Disp=4, Life=90 (longer tail)
+    {"Smoke", {40, 40, 45, 180}, -0.2f, 4, true, true, false, 90, 0.05f},
 };
 
 // Behavior classes
