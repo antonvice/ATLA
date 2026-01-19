@@ -197,6 +197,21 @@ int main() {
       }
     }
 
+    // Visualize Air Pressure (Heat/Gas Debugging)
+    if (IsKeyDown(KEY_P)) {
+      for (int ay = 0; ay < grid.airH; ay++) {
+        for (int ax = 0; ax < grid.airW; ax++) {
+          float p = grid.airGrid[ay * grid.airW + ax].pressure;
+          if (p > 0.5f) {
+            DrawRectangle(ax * Grid::AIR_SCALE * SCALE,
+                          ay * Grid::AIR_SCALE * SCALE, Grid::AIR_SCALE * SCALE,
+                          Grid::AIR_SCALE * SCALE,
+                          Fade(BLUE, std::min(p / 20.0f, 0.8f)));
+          }
+        }
+      }
+    }
+
     // 1. Top Palette
     int hoveredElement = -1;
     DrawRectangle(0, 0, W_WIDTH, PALETTE_HEIGHT, Fade(BLACK, 0.8f));

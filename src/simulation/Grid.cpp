@@ -368,6 +368,38 @@ void Grid::handleReactions(int x, int y) {
   if (current == EMPTY || updated[idx])
     return;
 
+  // --- INTERNAL PHASE CHANGES (Heat-Aware) ---
+  if (current == WATER) {
+    if (cells[idx].temp >= 100.0f) {
+      cells[idx].id = STEAM;
+      cells[idx].temp =
+          150.0f; // Birth Steam at high temp to survive ambient air
+      updated[idx] = 1;
+
+      // BOILING EXPANSION: Inject pressure when the phase actually changes
+      int ax = x / AIR_SCALE;
+      int ay = y / AIR_SCALE;
+      if (ax >= 0 && ax < airW && ay >= 0 && ay < airH) {
+        airGrid[ay * airW + ax].pressure += 1.5f;
+      }
+      wakeNeighbors(x, y);
+      return;
+    }
+  }
+
+  if (current == STEAM) {
+    // Steam condenses if it cools down significantly (ambient is ~0.0f)
+    if (cells[idx].temp < 15.0f) {
+      cells[idx].id = WATER;
+      // Kill kinetic energy when gas turns back into heavy liquid
+      cells[idx].vx *= 0.1f;
+      cells[idx].vy *= 0.1f;
+      updated[idx] = 1;
+      wakeNeighbors(x, y);
+      return;
+    }
+  }
+
   // Neighbors
   int dx[] = {0, 0, 1, -1};
   int dy[] = {1, -1, 0, 0};
@@ -440,14 +472,14 @@ void Grid::handleReactions(int x, int y) {
         wakeNeighbors(nx, ny);
       }
       if (neighbor == WATER || neighbor == SNOW || neighbor == ICE) {
-        cells[idx].id = STEAM;
-        cells[idx].temp = 100.0f;
-        if (neighbor != WATER) {
-          cells[nIdx].id = WATER;
-          cells[nIdx].temp = 10.0f;
-        }
+        // Transfer a massive burst of heat to the neighbor
+        cells[nIdx].temp += 60.0f;
+
+        // Fire is consumed (extinguished)
+        cells[idx].id = EMPTY;
         updated[idx] = 1;
-        updated[nIdx] = 1;
+
+        // Wake chunks to ensure the water actually boils next frame
         wakeNeighbors(x, y);
         return;
       }
@@ -464,37 +496,19 @@ void Grid::handleReactions(int x, int y) {
         return;
       }
       if (neighbor == LAVA) {
-        cells[idx].id = STEAM;
-        cells[idx].temp = 100.0f;
+        // Lava heats up water rapidly
+        cells[idx].temp += 20.0f;
         cells[nIdx].id = ROCK;
         cells[nIdx].temp = 80.0f;
-        updated[idx] = 1;
-        updated[nIdx] = 1;
-
-        // BOILING EXPANSION: Build local pressure
-        int ax = x / AIR_SCALE;
-        int ay = y / AIR_SCALE;
-        if (ax >= 0 && ax < airW && ay >= 0 && ay < airH) {
-          airGrid[ay * airW + ax].pressure += 10.0f;
-        }
-
+        updated[nIdx] = 1; // Mark ROCK as updated
         wakeNeighbors(x, y);
+        // Note: boiling is now handled by the internal phase change check above
         return;
       }
     }
 
-    // 4. GAS REACTIONS (Condensation)
-    if (current == STEAM) {
-      if (neighbor == METAL || neighbor == ICE || neighbor == SNOW ||
-          cells[nIdx].temp < 10.0f) {
-        if (GetRandomValue(0, 100) < 5) { // 5% chance to condense per frame
-          cells[idx].id = WATER;
-          updated[idx] = 1;
-          wakeNeighbors(x, y);
-          return;
-        }
-      }
-    }
+    // 4. STEAM REACTIONS
+    // (Internal condensation handled above)
 
     // 5. BURNING WOOD REACTIONS
     if (current == BWOOD) {
