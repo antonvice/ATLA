@@ -12,7 +12,7 @@ const ElementProps PROPS[COUNT] = {
     {"Fire", {255, 100, 20, 255}, -1.0f, 3, true, true, false, 50, 0.5f},
     {"Ice", {180, 220, 255, 255}, 0.9f, 0, true, false, true, 0, 0.4f},
     {"Steam", {200, 200, 210, 150}, -0.5f, 5, true, true, false, 100, 0.02f},
-    {"Lava", {255, 60, 0, 255}, 5.0f, 2, true, false, false, 0, 0.5f},
+    {"Lava", {255, 60, 0, 255}, 1.3f, 2, true, false, false, 0, 0.5f},
     {"Snow", {240, 245, 255, 255}, 0.8f, 0, true, false, true, 0, 0.1f},
     {"Wood", {120, 80, 40, 255}, 0.7f, 0, true, false, true, 0, 0.05f},
     {"Metal", {160, 165, 175, 255}, 150.0f, 0, false, false, true, 0, 0.9f},
@@ -20,7 +20,7 @@ const ElementProps PROPS[COUNT] = {
     {"Fan", {80, 80, 100, 255}, 0.0f, 0, false, false, true, 0, 0.1f},
     {"Clone", {255, 255, 0, 255}, 0.0f, 0, false, false, true, 0, 0.1f},
     {"BWood", {180, 60, 20, 255}, 0.6f, 0, true, false, true, 300, 0.1f},
-    {"Ash", {60, 60, 60, 255}, 1.2f, 0, true, false, true, 0, 0.1f},
+    {"Ash", {60, 60, 60, 255}, 0.1f, 0, true, false, true, 0, 0.1f},
 };
 
 // Behavior classes
@@ -109,8 +109,12 @@ public:
     }
 
     // 3. Decay to Ash or Fire
-    if (GetRandomValue(0, 1000) < 5) { // Slow decay
-      grid.setPixel(x, y, ASH);
+    if (GetRandomValue(0, 100) < 5) { // Decay chance
+      if (GetRandomValue(0, 100) < 30) {
+        grid.setPixel(x, y, ASH); // Only 30% becomes Ash
+      } else {
+        grid.setPixel(x, y, EMPTY); // 70% becomes Smoke/Empty
+      }
       grid.markUpdated(x, y);
     }
   }

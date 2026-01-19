@@ -463,14 +463,13 @@ void Grid::handleReactions(int x, int y) {
           return;
         }
       }
-      if (neighbor == MUD) {
-        cells[nIdx].id = SAND;
-        cells[nIdx].temp = 100.0f;
-        if (getPixel(nx, ny - 1) == EMPTY) {
-          setPixel(nx, ny - 1, STEAM);
+      if (neighbor == MUD || neighbor == SAND) {
+        if (GetRandomValue(0, 100) < 10) {
+          cells[nIdx].id = ASH;
+          cells[nIdx].temp = 150.0f;
+          updated[nIdx] = 1;
+          wakeNeighbors(nx, ny);
         }
-        updated[nIdx] = 1;
-        wakeNeighbors(nx, ny);
       }
       if (neighbor == WOOD) {
         if (GetRandomValue(0, 100) < 30) {
@@ -488,7 +487,7 @@ void Grid::handleReactions(int x, int y) {
     // 2. FIRE REACTIONS
     if (current == FIRE) {
       if (neighbor == WOOD) {
-        if (GetRandomValue(0, 100) > 90) {
+        if (GetRandomValue(0, 100) > 70) { // Faster combustion start
           cells[nIdx].id = BWOOD;
           updated[nIdx] = 1;
           wakeNeighbors(nx, ny);
@@ -542,7 +541,7 @@ void Grid::handleReactions(int x, int y) {
     // 5. BURNING WOOD REACTIONS
     if (current == BWOOD) {
       if (neighbor == WOOD) {
-        if (GetRandomValue(0, 100) < 5) {
+        if (GetRandomValue(0, 100) < 10) { // Faster spreading
           cells[nIdx].id = BWOOD;
           cells[nIdx].temp = 100.0f;
           updated[nIdx] = 1;
