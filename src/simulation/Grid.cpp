@@ -238,57 +238,49 @@ bool Grid::canMoveTo(int x, int y, ElementID myId) const {
   if (x < 0 || x >= width || y < 0 || y >= height)
     return false;
   ElementID targetId = getPixel(x, y);
+
   if (targetId == EMPTY)
     return true;
 
-  // Solids do not displace other Solids (prevents mixing/sinking into piles)
-  if (PROPS[targetId].isSolid && PROPS[myId].isSolid)
-    return false;
-
+  // Solids can displace anything less dense, including other solids (Sand/Mud)
   return PROPS[targetId].density < PROPS[myId].density;
 }
 
 void Grid::movePixel(int x1, int y1, int x2, int y2) {
   int idx1 = getIndex(x1, y1);
   int idx2 = getIndex(x2, y2);
-
   ElementID id1 = cells[idx1].id;
   ElementID id2 = cells[idx2].id;
 
-  // If we are moving into EMPTY space, it's a simple swap
+  // Simple move into Air
   if (id2 == EMPTY) {
     std::swap(cells[idx1], cells[idx2]);
+    updated[idx2] = 1;
   }
-  // Only sink if I am heavier AND the target is NOT a solid
-  else if (PROPS[id1].density > PROPS[id2].density && !PROPS[id2].isSolid) {
-    // Instead of a direct swap (teleport), aggressively try to push the
-    // 'victim' sideways
-    bool displaced = false;
-    // Search in expanding rings to find the nearest "pocket" for the liquid
-    for (int d = 1; d <= 3; d++) {
-      if (isEmpty(x1 + d, y1)) {
-        cells[getIndex(x1 + d, y1)] = cells[idx2];
-        cells[idx2] = cells[idx1];
-        cells[idx1] = {EMPTY, 0, 0, 0, 0};
-        displaced = true;
-        break;
-      } else if (isEmpty(x1 - d, y1)) {
-        cells[getIndex(x1 - d, y1)] = cells[idx2];
-        cells[idx2] = cells[idx1];
-        cells[idx1] = {EMPTY, 0, 0, 0, 0};
-        displaced = true;
-        break;
-      }
-    }
-
-    if (!displaced) {
-      // If no pocket found, swap as last resort (standard buoyancy)
+  // Displacement: Sink if heavier
+  else if (PROPS[id1].density > PROPS[id2].density) {
+    // Try to shove victim sideways (Splashing)
+    int side = (GetRandomValue(0, 1) == 0) ? 1 : -1;
+    if (isEmpty(x1 + side, y1)) {
+      cells[getIndex(x1 + side, y1)] = cells[idx2];
+      updated[getIndex(x1 + side, y1)] = 1;
+      cells[idx2] = cells[idx1];
+      cells[idx1] = {EMPTY, 0, 0, 0, 0};
+      updated[idx2] = 1;
+    } else if (isEmpty(x1 - side, y1)) {
+      cells[getIndex(x1 - side, y1)] = cells[idx2];
+      updated[getIndex(x1 - side, y1)] = 1;
+      cells[idx2] = cells[idx1];
+      cells[idx1] = {EMPTY, 0, 0, 0, 0};
+      updated[idx2] = 1;
+    } else {
+      // Last resort: Standard swap (Buoyancy)
       std::swap(cells[idx1], cells[idx2]);
+      updated[idx1] = 1;
+      updated[idx2] = 1;
     }
   }
 
-  updated[idx2] = 1;
-  // Wake chunks for both positions
   wakeNeighbors(x1, y1);
   wakeNeighbors(x2, y2);
 }

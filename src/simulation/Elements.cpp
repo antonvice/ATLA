@@ -12,7 +12,7 @@ const ElementProps PROPS[COUNT] = {
     {"Fire", {255, 100, 20, 255}, -1.0f, 3, true, true, false, 50, 0.5f},
     {"Ice", {180, 220, 255, 255}, 0.9f, 0, true, false, true, 0, 0.4f},
     {"Steam", {200, 200, 210, 150}, -0.5f, 5, true, true, false, 100, 0.2f},
-    {"Lava", {255, 60, 0, 255}, 5.0f, 3, true, false, false, 0, 0.5f},
+    {"Lava", {255, 60, 0, 255}, 5.0f, 2, true, false, false, 0, 0.5f},
     {"Snow", {240, 245, 255, 255}, 0.8f, 0, true, false, true, 0, 0.1f},
     {"Wood", {120, 80, 40, 255}, 0.7f, 0, true, false, true, 0, 0.05f},
     {"Metal", {160, 165, 175, 255}, 150.0f, 0, false, false, true, 0, 0.9f},
@@ -191,37 +191,38 @@ void MovableSolidBehavior::update(int x, int y, ElementID myId,
 void LiquidBehavior::update(int x, int y, ElementID myId, Grid &grid) const {
   const ElementProps &props = PROPS[myId];
 
-  // 1. VISCOSITY (Lava is thick, Water is thin)
-  // Lava moves like sludge. Move 40% of the time.
-  if (myId == LAVA && GetRandomValue(0, 100) > 60)
-    return;
-
-  // 2. PRIMARY GRAVITY
+  // 1. PRIMARY DOWN (Exactly like Sand)
   if (grid.canMoveTo(x, y + 1, myId)) {
-    // Give it a tiny bit of momentum so kinetic physics takes over
-    grid.getPixelData(x, y).vy += 0.5f;
     grid.movePixel(x, y, x, y + 1);
     return;
   }
 
-  // 3. DIAGONAL SETTLING
+  // 2. DIAGONAL DOWN (Exactly like Sand)
   int dir = (GetRandomValue(0, 1) == 0) ? -1 : 1;
-  if (grid.canMoveTo(x + dir, y + 1, myId)) {
-    grid.movePixel(x, y, x + dir, y + 1);
-    return;
-  } else if (grid.canMoveTo(x - dir, y + 1, myId)) {
-    grid.movePixel(x, y, x - dir, y + 1);
-    return;
+  int dirs[] = {dir, -dir};
+  for (int d : dirs) {
+    if (grid.canMoveTo(x + d, y + 1, myId)) {
+      grid.movePixel(x, y, x + d, y + 1);
+      return;
+    }
   }
 
-  // 4. CONTROLLED HORIZONTAL FLOW
-  // Instead of jumping 'dispersion' pixels, we move 1 pixel at a time
-  // This prevents the "sideways teleport" growth.
-  for (int i = 0; i < props.dispersion; i++) {
-    int flowDir = (GetRandomValue(0, 1) == 0) ? -1 : 1;
-    if (grid.canMoveTo(x + flowDir, y, myId)) {
-      grid.movePixel(x, y, x + flowDir, y);
-      return; // Exit after moving 1 pixel to keep it smooth
+  // 3. HORIZONTAL SLIDE (The "Liquid" part that levels off)
+  // We scan horizontally up to our dispersion range.
+  for (int d : dirs) {
+    for (int i = 1; i <= props.dispersion; i++) {
+      int tx = x + (d * i);
+      // If we find empty space or less dense material at our level, slide into
+      // it
+      if (grid.canMoveTo(tx, y, myId)) {
+        grid.movePixel(x, y, tx, y);
+        return;
+      }
+      // Stop sliding if we hit a solid or denser liquid
+      ElementID tid = grid.getPixel(tx, y);
+      if (tid != EMPTY &&
+          (PROPS[tid].isSolid || PROPS[tid].density > PROPS[myId].density))
+        break;
     }
   }
 }
