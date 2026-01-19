@@ -151,7 +151,7 @@ void Grid::updateCell(int x, int y) {
     return;
 
   ElementID id = cells[idx];
-  if (id == EMPTY || id == ROCK || id == METAL)
+  if (id == EMPTY)
     return;
 
   // --- Apply Air Field Velocity ---
@@ -200,6 +200,11 @@ bool Grid::canMoveTo(int x, int y, ElementID myId) const {
   ElementID targetId = getPixel(x, y);
   if (targetId == EMPTY)
     return true;
+
+  // Solids do not displace other Solids (prevents mixing/sinking into piles)
+  if (PROPS[targetId].isSolid && PROPS[myId].isSolid)
+    return false;
+
   return PROPS[targetId].density < PROPS[myId].density;
 }
 
@@ -260,12 +265,15 @@ void Grid::handleReactions(int x, int y) {
     // 1. LAVA REACTIONS (Extremely reactive)
     if (current == LAVA) {
       if (neighbor == WATER || neighbor == SNOW || neighbor == ICE) {
-        cells[idx] = ROCK;
-        cells[nIdx] = STEAM;
-        updated[idx] = 1;
-        updated[nIdx] = 1;
-        wakeNeighbors(x, y);
-        return;
+        // Stochastic reaction to allow "seeping" before solidifying
+        if (GetRandomValue(0, 100) < 20) {
+          cells[idx] = ROCK;
+          cells[nIdx] = STEAM;
+          updated[idx] = 1;
+          updated[nIdx] = 1;
+          wakeNeighbors(x, y);
+          return;
+        }
       }
       if (neighbor == WOOD) {
         cells[nIdx] = FIRE; // Lava burns wood
@@ -278,6 +286,14 @@ void Grid::handleReactions(int x, int y) {
       if (neighbor == WOOD) {
         if (GetRandomValue(0, 100) > 90)
           cells[nIdx] = FIRE; // Spreading
+      }
+      if (neighbor == SAND) {
+        cells[nIdx] = LAVA; // Melt sand into lava
+        // Optional: extinguish fire or keep it?
+        // Usually fire melts sand and consumes itself or stays.
+        // Let's keep fire for now, or maybe consume it to simulate energy
+        // transfer? Guide just says "sand with fire should melt into lava".
+        wakeNeighbors(nx, ny);
       }
       if (neighbor == WATER || neighbor == SNOW || neighbor == ICE) {
         cells[idx] = STEAM;

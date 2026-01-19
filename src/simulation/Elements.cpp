@@ -6,14 +6,14 @@ const ElementProps PROPS[COUNT] = {
     // Name,   Color,              Density, Disp, Move, Gas, Solid, Life
     {"Air", {20, 20, 25, 0}, 0.0f, 0, false, false, false, 0},
     {"Rock", {100, 100, 105, 255}, 100.0f, 0, false, false, true, 0},
-    {"Sand", {230, 190, 110, 255}, 2.0f, 0, true, false, false, 0},
+    {"Sand", {230, 190, 110, 255}, 2.0f, 0, true, false, true, 0},
     {"Water", {40, 120, 250, 255}, 1.0f, 5, true, false, false, 0},
-    {"Mud", {80, 50, 20, 255}, 4.0f, 2, true, false, false, 0},
+    {"Mud", {80, 50, 20, 255}, 1.5f, 2, true, false, true, 0},
     {"Fire", {255, 100, 20, 255}, -1.0f, 3, true, true, false, 50},
-    {"Ice", {180, 220, 255, 255}, 90.0f, 0, false, false, true, 0},
+    {"Ice", {180, 220, 255, 255}, 0.9f, 0, false, false, true, 0},
     {"Steam", {200, 200, 210, 150}, -0.5f, 5, true, true, false, 100},
     {"Lava", {255, 60, 0, 255}, 5.0f, 1, true, false, false, 0},
-    {"Snow", {240, 245, 255, 255}, 0.5f, 0, true, false, false, 0},
+    {"Snow", {240, 245, 255, 255}, 2.0f, 0, true, false, true, 0},
     {"Wood", {120, 80, 40, 255}, 95.0f, 0, false, false, true, 0},
     {"Metal", {160, 165, 175, 255}, 150.0f, 0, false, false, true, 0},
     {"Void", {40, 0, 40, 255}, 0.0f, 0, false, false, false, 0},
@@ -74,21 +74,44 @@ static FanBehavior fanBehavior;
 static CloneBehavior cloneBehavior;
 
 const ElementBehavior *BEHAVIORS[COUNT] = {
-    &emptyBehavior,        &solidBehavior,  &movableSolidBehavior,
-    &liquidBehavior,       &liquidBehavior, &fireBehavior,
-    &solidBehavior,        &gasBehavior,    &liquidBehavior,
-    &movableSolidBehavior, &solidBehavior,  &solidBehavior,
-    &voidBehavior,         &fanBehavior,    &cloneBehavior};
+    &emptyBehavior,        &movableSolidBehavior, &movableSolidBehavior,
+    &liquidBehavior,       &movableSolidBehavior, &fireBehavior,
+    &movableSolidBehavior, &gasBehavior,          &liquidBehavior,
+    &movableSolidBehavior, &solidBehavior,        &solidBehavior,
+    &voidBehavior,         &fanBehavior,          &cloneBehavior};
 
 // --- MovableSolidBehavior Implementation ---
 void MovableSolidBehavior::update(int x, int y, Grid &grid) const {
-  if (grid.canMoveTo(x, y + 1, getID())) {
+  ElementID myId = getID();
+  ElementID below = grid.getPixel(x, y + 1);
+
+  // Try move down
+  if (grid.canMoveTo(x, y + 1, myId)) {
+    // DISPLACEMENT LOGIC: "Think sinking"
+    // If we are sinking into something (not empty), try to push the victim
+    // sideways
+    if (below != EMPTY) {
+      if (grid.getPixel(x + 1, y) == EMPTY) {
+        // Swap: Me -> (x, y+1), Victim -> (x+1, y)
+        grid.setPixel(x, y + 1, myId);
+        grid.setPixel(x + 1, y, below);
+        grid.setPixel(x, y, EMPTY);
+        return;
+      } else if (grid.getPixel(x - 1, y) == EMPTY) {
+        // Swap: Me -> (x, y+1), Victim -> (x-1, y)
+        grid.setPixel(x, y + 1, myId);
+        grid.setPixel(x - 1, y, below);
+        grid.setPixel(x, y, EMPTY);
+        return;
+      }
+    }
+    // Fallback: Standard swap (bubbles up)
     grid.movePixel(x, y, x, y + 1);
   } else {
     int dir = (GetRandomValue(0, 1) == 0) ? -1 : 1;
-    if (grid.canMoveTo(x + dir, y + 1, getID())) {
+    if (grid.canMoveTo(x + dir, y + 1, myId)) {
       grid.movePixel(x, y, x + dir, y + 1);
-    } else if (grid.canMoveTo(x - dir, y + 1, getID())) {
+    } else if (grid.canMoveTo(x - dir, y + 1, myId)) {
       grid.movePixel(x, y, x - dir, y + 1);
     }
   }
@@ -96,20 +119,58 @@ void MovableSolidBehavior::update(int x, int y, Grid &grid) const {
 
 // --- LiquidBehavior Implementation ---
 void LiquidBehavior::update(int x, int y, Grid &grid) const {
-  if (grid.canMoveTo(x, y + 1, getID())) {
+  ElementID myId = getID();
+  const ElementProps &props = PROPS[myId];
+
+  // 1. Gravity (Immediate Priority)
+  if (grid.canMoveTo(x, y + 1, myId)) {
     grid.movePixel(x, y, x, y + 1);
-  } else {
-    int dir = (GetRandomValue(0, 1) == 0) ? -1 : 1;
-    if (grid.canMoveTo(x + dir, y + 1, getID())) {
-      grid.movePixel(x, y, x + dir, y + 1);
-    } else if (grid.canMoveTo(x - dir, y + 1, getID())) {
-      grid.movePixel(x, y, x - dir, y + 1);
-    } else {
-      if (grid.canMoveTo(x + dir, y, getID())) {
-        grid.movePixel(x, y, x + dir, y);
-      } else if (grid.canMoveTo(x - dir, y, getID())) {
-        grid.movePixel(x, y, x - dir, y);
+    return;
+  }
+
+  // 2. Seeping (Deterministic Density Swap / Saturation)
+  // Check if the sand can "absorb" the liquid -> becomes MUD
+  if (grid.getPixel(x, y + 1) == SAND) {
+    if (GetRandomValue(0, 100) < 5) { // 5% chance to saturate
+      grid.setPixel(x, y + 1, MUD);
+      grid.setPixel(x, y, EMPTY); // Water is absorbed
+      return;
+    }
+    // Also allow displacement for "Heavy" liquids or if we simply want to sink
+    // without reacting? For now, stick to the prompt's "Saturation" model which
+    // creates Mud.
+  }
+
+  // 3. Diagonal Fall (Standard pile formation)
+  int dir = (GetRandomValue(0, 1) == 0) ? -1 : 1;
+  if (grid.canMoveTo(x + dir, y + 1, myId)) {
+    grid.movePixel(x, y, x + dir, y + 1);
+    return;
+  } else if (grid.canMoveTo(x - dir, y + 1, myId)) {
+    grid.movePixel(x, y, x - dir, y + 1);
+    return;
+  }
+
+  // 4. Proper Horizontal Flow (No Tunneling)
+  // Check incrementally to ensure we don't pass through walls.
+  int directions[] = {dir, -dir};
+  for (int d : directions) {
+    int furthestX = x;
+    for (int i = 1; i <= props.dispersion; i++) {
+      int tx = x + (d * i);
+      // We must check if the PATH is clear.
+      // canMoveTo checks density. If 'tx' is a wall (Rock), density check
+      // fails, matches logic.
+      if (grid.canMoveTo(tx, y, myId)) {
+        furthestX = tx;
+      } else {
+        break; // Path is blocked by a solid or denser liquid
       }
+    }
+
+    if (furthestX != x) {
+      grid.movePixel(x, y, furthestX, y);
+      return;
     }
   }
 }

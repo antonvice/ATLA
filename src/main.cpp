@@ -107,7 +107,10 @@ int main() {
         for (int dy = -brushSize; dy <= brushSize; dy++) {
           for (int dx = -brushSize; dx <= brushSize; dx++) {
             if (dx * dx + dy * dy <= brushSize * brushSize) {
-              grid.setPixel(sx + dx, sy + dy, toPaint);
+              if (toPaint == EMPTY ||
+                  grid.getPixel(sx + dx, sy + dy) == EMPTY) {
+                grid.setPixel(sx + dx, sy + dy, toPaint);
+              }
             }
           }
         }
