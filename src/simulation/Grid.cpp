@@ -157,7 +157,14 @@ void Grid::updateCell(int x, int y) {
   if (p.id == EMPTY || updated[idx])
     return;
 
-  // 1. Kinetic Movement (The "Trait" that replaces Objects)
+  // 1. Reactions (Handle BEFORE any movement to prevent teleportation swap)
+  handleReactions(x, y);
+
+  // Re-read p in case reaction changed this pixel
+  if (p.id == EMPTY || updated[idx])
+    return;
+
+  // 2. Kinetic Movement (The "Trait" that replaces Objects)
   if (std::abs(p.vx) > 0.1f || std::abs(p.vy) > 0.1f) {
     int nextX = x + (int)p.vx;
     int nextY = y + (int)p.vy;
@@ -176,9 +183,10 @@ void Grid::updateCell(int x, int y) {
     }
   }
 
-  // 2. Behavioral Movement (Standard Gravity/Liquid flow)
-  BEHAVIORS[p.id]->update(x, y, p.id, *this);
-  handleReactions(x, y);
+  // 3. Behavioral Movement (Standard Gravity/Liquid flow)
+  if (p.id != EMPTY && !updated[idx]) {
+    BEHAVIORS[p.id]->update(x, y, p.id, *this);
+  }
 
   // 3. Thermal Conductivity
   int dx[] = {0, 0, 1, -1};
@@ -308,6 +316,19 @@ void Grid::handleReactions(int x, int y) {
           wakeNeighbors(x, y);
           return;
         }
+      }
+      if (neighbor == MUD) {
+        // Mud is Sand + Water. Lava melts sand and boils water.
+        cells[nIdx].id = SAND; // Turn mud to sand first
+        cells[nIdx].temp = 100.0f;
+
+        // Also spawn some steam nearby if possible
+        if (getPixel(nx, ny - 1) == EMPTY) {
+          setPixel(nx, ny - 1, STEAM);
+        }
+
+        updated[nIdx] = 1;
+        wakeNeighbors(nx, ny);
       }
       if (neighbor == WOOD) {
         cells[nIdx].id = BWOOD; // Lava ignites wood

@@ -5,7 +5,7 @@
 const ElementProps PROPS[COUNT] = {
     // Name,   Color,              Density, Disp, Move, Gas, Solid, Life, Cond
     {"Air", {20, 20, 25, 0}, 0.0f, 0, false, false, false, 0, 0.1f},
-    {"Rock", {100, 100, 105, 255}, 100.0f, 0, false, false, true, 0, 0.2f},
+    {"Rock", {100, 100, 105, 255}, 100.0f, 0, true, false, true, 0, 0.2f},
     {"Sand", {230, 190, 110, 255}, 2.0f, 0, true, false, true, 0, 0.1f},
     {"Water", {40, 120, 250, 255}, 1.0f, 5, true, false, false, 0, 0.3f},
     {"Mud", {80, 50, 20, 255}, 1.5f, 2, true, false, true, 0, 0.2f},
@@ -107,7 +107,7 @@ static AshBehavior ashBehavior;
 
 const ElementBehavior *BEHAVIORS[COUNT] = {
     &emptyBehavior,        // EMPTY
-    &solidBehavior,        // ROCK
+    &movableSolidBehavior, // ROCK
     &movableSolidBehavior, // SAND
     &liquidBehavior,       // WATER
     &movableSolidBehavior, // MUD
@@ -136,21 +136,22 @@ void MovableSolidBehavior::update(int x, int y, ElementID myId,
     // If we are sinking into something (not empty), try to push the victim
     // sideways
     if (below != EMPTY) {
-      if (grid.getPixel(x + 1, y) == EMPTY) {
-        // Swap: Me -> (x, y+1), Victim -> (x+1, y)
+      int side = (GetRandomValue(0, 1) == 0) ? 1 : -1;
+      if (grid.getPixel(x + side, y) == EMPTY) {
+        // Swap: Me -> (x, y+1), Victim -> (x+side, y)
         grid.setPixel(x, y + 1, myId);
         grid.markUpdated(x, y + 1);
-        grid.setPixel(x + 1, y, below);
-        grid.markUpdated(x + 1, y);
+        grid.setPixel(x + side, y, below);
+        grid.markUpdated(x + side, y);
         grid.setPixel(x, y, EMPTY);
         grid.markUpdated(x, y);
         return;
-      } else if (grid.getPixel(x - 1, y) == EMPTY) {
-        // Swap: Me -> (x, y+1), Victim -> (x-1, y)
+      } else if (grid.getPixel(x - side, y) == EMPTY) {
+        // Swap: Me -> (x, y+1), Victim -> (x-side, y)
         grid.setPixel(x, y + 1, myId);
         grid.markUpdated(x, y + 1);
-        grid.setPixel(x - 1, y, below);
-        grid.markUpdated(x - 1, y);
+        grid.setPixel(x - side, y, below);
+        grid.markUpdated(x - side, y);
         grid.setPixel(x, y, EMPTY);
         grid.markUpdated(x, y);
         return;
@@ -187,6 +188,40 @@ void LiquidBehavior::update(int x, int y, ElementID myId, Grid &grid) const {
   if (grid.canMoveTo(x, y + 1, myId)) {
     // Add small downward velocity for momentum
     p.vy += 0.2f;
+
+    ElementID below = grid.getPixel(x, y + 1);
+    if (below != EMPTY) {
+      // If the thing below is a solid, we prefer displacement over swapping to
+      // the top
+      int side = (GetRandomValue(0, 1) == 0) ? 1 : -1;
+      // Search slightly wider for displacement to avoid "teleporting" solids to
+      // top
+      for (int range = 1; range <= 2; range++) {
+        if (grid.getPixel(x + (side * range), y) == EMPTY) {
+          grid.setPixel(x, y + 1, myId);
+          grid.markUpdated(x, y + 1);
+          grid.setPixel(x + (side * range), y, below);
+          grid.markUpdated(x + (side * range), y);
+          grid.setPixel(x, y, EMPTY);
+          grid.markUpdated(x, y);
+          return;
+        } else if (grid.getPixel(x - (side * range), y) == EMPTY) {
+          grid.setPixel(x, y + 1, myId);
+          grid.markUpdated(x, y + 1);
+          grid.setPixel(x - (side * range), y, below);
+          grid.markUpdated(x - (side * range), y);
+          grid.setPixel(x, y, EMPTY);
+          grid.markUpdated(x, y);
+          return;
+        }
+      }
+
+      // If we are LAVA and the thing below is SOLID, don't swap just yet
+      // This forces the reaction to melt it instead of teleporting it
+      if (myId == LAVA && PROPS[below].isSolid) {
+        return;
+      }
+    }
     grid.movePixel(x, y, x, y + 1);
     return;
   }
@@ -203,9 +238,35 @@ void LiquidBehavior::update(int x, int y, ElementID myId, Grid &grid) const {
   // 4. Diagonal Fall (Standard pile formation)
   int dir = (GetRandomValue(0, 1) == 0) ? -1 : 1;
   if (grid.canMoveTo(x + dir, y + 1, myId)) {
+    ElementID target = grid.getPixel(x + dir, y + 1);
+    if (target != EMPTY) {
+      int side = (dir == 1) ? -1 : 1; // Opposite of fall direction
+      if (grid.getPixel(x + side, y) == EMPTY) {
+        grid.setPixel(x + dir, y + 1, myId);
+        grid.markUpdated(x + dir, y + 1);
+        grid.setPixel(x + side, y, target);
+        grid.markUpdated(x + side, y);
+        grid.setPixel(x, y, EMPTY);
+        grid.markUpdated(x, y);
+        return;
+      }
+    }
     grid.movePixel(x, y, x + dir, y + 1);
     return;
   } else if (grid.canMoveTo(x - dir, y + 1, myId)) {
+    ElementID target = grid.getPixel(x - dir, y + 1);
+    if (target != EMPTY) {
+      int side = (dir == 1) ? 1 : -1; // Opposite of fall direction
+      if (grid.getPixel(x + side, y) == EMPTY) {
+        grid.setPixel(x - dir, y + 1, myId);
+        grid.markUpdated(x - dir, y + 1);
+        grid.setPixel(x + side, y, target);
+        grid.markUpdated(x + side, y);
+        grid.setPixel(x, y, EMPTY);
+        grid.markUpdated(x, y);
+        return;
+      }
+    }
     grid.movePixel(x, y, x - dir, y + 1);
     return;
   }
