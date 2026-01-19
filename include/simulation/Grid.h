@@ -26,6 +26,7 @@ struct AirCell {
 struct PixelData {
   ElementID id;
   float vx, vy; // Momentum/Hidden traits
+  float rx, ry; // Sub-pixel remainders for kinetic movement
   float temp;   // Temperature
   int life;     // Lifetime for fire/temp
 };

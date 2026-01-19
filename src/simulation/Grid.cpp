@@ -5,7 +5,7 @@
 #include <vector>
 
 Grid::Grid(int w, int h) : width(w), height(h) {
-  cells.assign(w * h, {EMPTY, 0, 0, 0, 0});
+  cells.assign(w * h, {EMPTY, 0, 0, 0, 0, 0, 0});
   updated.assign(w * h, 0);
 
   chunkWidth = (w + CHUNK_SIZE - 1) / CHUNK_SIZE;
@@ -119,7 +119,7 @@ void Grid::applyAirGust(int x, int y, float forceX, float forceY) {
 }
 
 void Grid::clear() {
-  std::fill(cells.begin(), cells.end(), PixelData{EMPTY, 0, 0, 0, 0});
+  std::fill(cells.begin(), cells.end(), PixelData{EMPTY, 0, 0, 0, 0, 0, 0});
   std::fill(updated.begin(), updated.end(), 0);
   for (auto &chunk : chunks) {
     chunk.active = true; // Wake all to refresh
@@ -165,21 +165,33 @@ void Grid::updateCell(int x, int y) {
     return;
 
   // 2. Kinetic Movement (The "Trait" that replaces Objects)
-  if (std::abs(p.vx) > 0.1f || std::abs(p.vy) > 0.1f) {
-    int nextX = x + (int)p.vx;
-    int nextY = y + (int)p.vy;
+  if (std::abs(p.vx) > 0.01f || std::abs(p.vy) > 0.01f) {
+    p.rx += p.vx;
+    p.ry += p.vy;
 
-    if (canMoveTo(nextX, nextY, p.id)) {
-      movePixel(x, y, nextX, nextY);
-      // Decay velocity (friction/air resistance)
-      int newIdx = getIndex(nextX, nextY);
-      cells[newIdx].vx *= 0.98f;
-      cells[newIdx].vy *= 0.98f;
-      return;
-    } else {
-      // Collision! Transfer momentum or stop
-      p.vx = 0;
-      p.vy = 0;
+    int moveX = (int)p.rx;
+    int moveY = (int)p.ry;
+
+    if (moveX != 0 || moveY != 0) {
+      int nextX = x + moveX;
+      int nextY = y + moveY;
+
+      if (canMoveTo(nextX, nextY, p.id)) {
+        p.rx -= moveX;
+        p.ry -= moveY;
+        movePixel(x, y, nextX, nextY);
+        // Decay velocity (friction/air resistance)
+        int newIdx = getIndex(nextX, nextY);
+        cells[newIdx].vx *= 0.98f;
+        cells[newIdx].vy *= 0.98f;
+        return;
+      } else {
+        // Collision! Transfer momentum or stop
+        p.vx = 0;
+        p.vy = 0;
+        p.rx = 0;
+        p.ry = 0;
+      }
     }
   }
 
@@ -188,20 +200,22 @@ void Grid::updateCell(int x, int y) {
     BEHAVIORS[p.id]->update(x, y, p.id, *this);
   }
 
-  // 3. Thermal Conductivity
-  int dx[] = {0, 0, 1, -1};
-  int dy[] = {1, -1, 0, 0};
-  for (int i = 0; i < 4; i++) {
-    int nx = x + dx[i];
-    int ny = y + dy[i];
-    if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
-      int nIdx = getIndex(nx, ny);
-      float conduct =
-          (PROPS[p.id].conductivity + PROPS[cells[nIdx].id].conductivity) *
-          0.5f;
-      float diff = (p.temp - cells[nIdx].temp) * conduct * 0.2f;
-      p.temp -= diff;
-      cells[nIdx].temp += diff;
+  // 3. Thermal Conductivity (Optimized: only if there's heat to move)
+  if (std::abs(p.temp) > 0.1f) {
+    int dx[] = {0, 0, 1, -1};
+    int dy[] = {1, -1, 0, 0};
+    for (int i = 0; i < 4; i++) {
+      int nx = x + dx[i];
+      int ny = y + dy[i];
+      if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
+        int nIdx = getIndex(nx, ny);
+        float conduct =
+            (PROPS[p.id].conductivity + PROPS[cells[nIdx].id].conductivity) *
+            0.5f;
+        float diff = (p.temp - cells[nIdx].temp) * conduct * 0.2f;
+        p.temp -= diff;
+        cells[nIdx].temp += diff;
+      }
     }
   }
 }
@@ -210,7 +224,7 @@ void Grid::setPixel(int x, int y, ElementID id, float vx, float vy, float temp,
                     int life) {
   if (x < 0 || x >= width || y < 0 || y >= height)
     return;
-  cells[getIndex(x, y)] = {id, vx, vy, temp, life};
+  cells[getIndex(x, y)] = {id, vx, vy, 0, 0, temp, life};
   wakeNeighbors(x, y);
 }
 
@@ -221,7 +235,7 @@ ElementID Grid::getPixel(int x, int y) const {
 }
 
 PixelData &Grid::getPixelData(int x, int y) {
-  static PixelData dummy = {ROCK, 0, 0, 0};
+  static PixelData dummy = {ROCK, 0, 0, 0, 0, 0, 0};
   if (x < 0 || x >= width || y < 0 || y >= height)
     return dummy;
   return cells[getIndex(x, y)];
@@ -265,13 +279,13 @@ void Grid::movePixel(int x1, int y1, int x2, int y2) {
       cells[getIndex(x1 + side, y1)] = cells[idx2];
       updated[getIndex(x1 + side, y1)] = 1;
       cells[idx2] = cells[idx1];
-      cells[idx1] = {EMPTY, 0, 0, 0, 0};
+      cells[idx1] = {EMPTY, 0, 0, 0, 0, 0, 0};
       updated[idx2] = 1;
     } else if (isEmpty(x1 - side, y1)) {
       cells[getIndex(x1 - side, y1)] = cells[idx2];
       updated[getIndex(x1 - side, y1)] = 1;
       cells[idx2] = cells[idx1];
-      cells[idx1] = {EMPTY, 0, 0, 0, 0};
+      cells[idx1] = {EMPTY, 0, 0, 0, 0, 0, 0};
       updated[idx2] = 1;
     } else {
       // Last resort: Standard swap (Buoyancy)
@@ -281,8 +295,16 @@ void Grid::movePixel(int x1, int y1, int x2, int y2) {
     }
   }
 
-  wakeNeighbors(x1, y1);
-  wakeNeighbors(x2, y2);
+  // Wake neighbors ONLY if we moved or changed something significant
+  // AND ensure we don't wake every single frame if not needed
+  if (x1 / CHUNK_SIZE != x2 / CHUNK_SIZE ||
+      y1 / CHUNK_SIZE != y2 / CHUNK_SIZE) {
+    wakeNeighbors(x1, y1);
+    wakeNeighbors(x2, y2);
+  } else {
+    // Still wake neighbors for reactions if we just landed
+    markUpdated(x2, y2);
+  }
 }
 
 std::vector<Vector2> Grid::getChunkVertices(int cx, int cy) {
@@ -309,7 +331,7 @@ std::vector<Vector2> Grid::getChunkVertices(int cx, int cy) {
 
 void Grid::handleReactions(int x, int y) {
   ElementID current = getPixel(x, y);
-  int idx = getIndex(x, y); // Define idx here
+  int idx = getIndex(x, y);
   if (current == EMPTY || updated[idx])
     return;
 
@@ -320,22 +342,27 @@ void Grid::handleReactions(int x, int y) {
   for (int i = 0; i < 4; i++) {
     int nx = x + dx[i];
     int ny = y + dy[i];
+
+    // CRITICAL: Check bounds before getIndex
+    if (nx < 0 || nx >= width || ny < 0 || ny >= height)
+      continue;
+
     ElementID neighbor = getPixel(nx, ny);
     if (neighbor == ROCK || neighbor == METAL)
       continue;
+
     int nIdx = getIndex(nx, ny);
     if (updated[nIdx])
-      continue; // Added this check to prevent double updates
+      continue;
 
     // 1. LAVA REACTIONS (Extremely reactive)
     if (current == LAVA) {
       if (neighbor == WATER || neighbor == SNOW || neighbor == ICE) {
-        // Stochastic reaction to allow "seeping" before solidifying
         if (GetRandomValue(0, 100) < 20) {
           cells[idx].id = ROCK;
-          cells[idx].temp = 80.0f; // Still hot
+          cells[idx].temp = 80.0f;
           cells[nIdx].id = STEAM;
-          cells[nIdx].temp = 100.0f; // Boiling steam
+          cells[nIdx].temp = 100.0f;
           updated[idx] = 1;
           updated[nIdx] = 1;
           wakeNeighbors(x, y);
@@ -343,32 +370,19 @@ void Grid::handleReactions(int x, int y) {
         }
       }
       if (neighbor == MUD) {
-        // Mud is Sand + Water. Lava melts sand and boils water.
-        cells[nIdx].id = SAND; // Turn mud to sand first
+        cells[nIdx].id = SAND;
         cells[nIdx].temp = 100.0f;
-
-        // Also spawn some steam nearby if possible
         if (getPixel(nx, ny - 1) == EMPTY) {
           setPixel(nx, ny - 1, STEAM);
         }
-
         updated[nIdx] = 1;
         wakeNeighbors(nx, ny);
       }
-      if (neighbor == SAND) {
-        // Lava sinks into sand and releases steam from moisture
-        if (GetRandomValue(0, 100) < 10) {
-          if (getPixel(nx, ny - 1) == EMPTY) {
-            setPixel(nx, ny - 1, STEAM);
-          }
-        }
-      }
       if (neighbor == WOOD) {
         if (GetRandomValue(0, 100) < 30) {
-          cells[nIdx].id = BWOOD; // Lava ignites wood
+          cells[nIdx].id = BWOOD;
           cells[nIdx].temp = 100.0f;
           updated[nIdx] = 1;
-          // Also some smoke/steam
           if (getPixel(nx, ny - 1) == EMPTY) {
             setPixel(nx, ny - 1, STEAM);
           }
@@ -380,20 +394,14 @@ void Grid::handleReactions(int x, int y) {
     // 2. FIRE REACTIONS
     if (current == FIRE) {
       if (neighbor == WOOD) {
-        if (GetRandomValue(0, 100) > 90) { // Keep slow probability
-          cells[nIdx].id = BWOOD;          // Fire ignites wood
+        if (GetRandomValue(0, 100) > 90) {
+          cells[nIdx].id = BWOOD;
           updated[nIdx] = 1;
+          wakeNeighbors(nx, ny);
         }
       }
-      if (neighbor == BWOOD) {
-        // Spreading between burning wood?
-        // Or maybe BWOOD neighbor to WOOD?
-        // Let's add BWood spreading to Wood logic below, or here if neighbor is
-        // Wood But here 'current' is FIRE. If Neighbor is BWOOD, nothing
-        // happens.
-      }
       if (neighbor == SAND) {
-        cells[nIdx].id = LAVA; // Melt sand into lava
+        cells[nIdx].id = LAVA;
         cells[nIdx].temp = 150.0f;
         updated[nIdx] = 1;
         wakeNeighbors(nx, ny);
@@ -402,10 +410,11 @@ void Grid::handleReactions(int x, int y) {
         cells[idx].id = STEAM;
         cells[idx].temp = 100.0f;
         if (neighbor != WATER) {
-          cells[nIdx].id = WATER; // Melt ice/snow
+          cells[nIdx].id = WATER;
           cells[nIdx].temp = 10.0f;
         }
         updated[idx] = 1;
+        updated[nIdx] = 1;
         wakeNeighbors(x, y);
         return;
       }
@@ -428,6 +437,7 @@ void Grid::handleReactions(int x, int y) {
         cells[nIdx].temp = 80.0f;
         updated[idx] = 1;
         updated[nIdx] = 1;
+        wakeNeighbors(x, y);
         return;
       }
     }
@@ -435,7 +445,7 @@ void Grid::handleReactions(int x, int y) {
     // 4. BURNING WOOD REACTIONS
     if (current == BWOOD) {
       if (neighbor == WOOD) {
-        if (GetRandomValue(0, 100) < 5) { // Slow spread
+        if (GetRandomValue(0, 100) < 5) {
           cells[nIdx].id = BWOOD;
           cells[nIdx].temp = 100.0f;
           updated[nIdx] = 1;
@@ -443,8 +453,7 @@ void Grid::handleReactions(int x, int y) {
         }
       }
       if (neighbor == WATER) {
-        // Extinguish
-        cells[idx].id = WOOD; // Wet wood / Extinguished
+        cells[idx].id = WOOD;
         cells[idx].temp = 20.0f;
         cells[nIdx].id = STEAM;
         cells[nIdx].temp = 100.0f;

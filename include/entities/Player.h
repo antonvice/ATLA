@@ -68,8 +68,9 @@ private:
           if (grid.getPixel(wx, wy) == WATER) {
             Vector2 pull = Vector2Scale(Vector2Normalize(Vector2Subtract(
                                             mousePos, {(float)wx, (float)wy})),
-                                        1.0f);
-            grid.movePixel(wx, wy, wx + (int)pull.x, wy + (int)pull.y);
+                                        1.5f); // Increased scale slightly
+            grid.movePixel(wx, wy, wx + (int)roundf(pull.x),
+                           wy + (int)roundf(pull.y));
           }
         }
       }
