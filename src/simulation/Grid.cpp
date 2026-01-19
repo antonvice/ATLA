@@ -178,17 +178,45 @@ void Grid::updateChunk(int cx, int cy) {
 void Grid::updateCell(int x, int y) {
   int idx = getIndex(x, y);
   PixelData &p = cells[idx];
+
   if (p.id == EMPTY || updated[idx])
     return;
 
-  // 1. Reactions (Handle BEFORE any movement to prevent teleportation swap)
+  // 1. Thermal Conductivity (Optimized: only if there's heat to move)
+  // Re-ordered to start so heat transfer happens before reactions/movements
+  if (std::abs(p.temp) > 0.01f) {
+    int dx[] = {0, 0, 1, -1};
+    int dy[] = {1, -1, 0, 0};
+    for (int i = 0; i < 4; i++) {
+      int nx = x + dx[i];
+      int ny = y + dy[i];
+      if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
+        int nIdx = getIndex(nx, ny);
+        float conduct =
+            (PROPS[p.id].conductivity + PROPS[cells[nIdx].id].conductivity) *
+            0.5f;
+        float diff = (p.temp - cells[nIdx].temp) * conduct * 0.2f;
+
+        if (std::abs(diff) > 0.01f) {
+          // Density-weighted heat transfer (Thermal Inertia)
+          p.temp -= diff / std::max(1.0f, PROPS[p.id].density);
+          cells[nIdx].temp +=
+              diff / std::max(1.0f, PROPS[cells[nIdx].id].density);
+          wakeChunk(x, y);
+          wakeChunk(nx, ny);
+        }
+      }
+    }
+  }
+
+  // 2. Reactions (Handle BEFORE any movement)
   handleReactions(x, y);
 
-  // Re-read p in case reaction changed this pixel
+  // Re-read condition after reaction
   if (p.id == EMPTY || updated[idx])
     return;
 
-  // 2. Kinetic Movement (The "Trait" that replaces Objects)
+  // 3. Kinetic Movement (The "Trait" that replaces Objects)
   if (std::abs(p.vx) > 0.01f || std::abs(p.vy) > 0.01f) {
     p.rx += p.vx;
     p.ry += p.vy;
@@ -219,34 +247,9 @@ void Grid::updateCell(int x, int y) {
     }
   }
 
-  // 3. Behavioral Movement (Standard Gravity/Liquid flow)
+  // 4. Behavioral Movement (Standard Gravity/Liquid flow)
   if (p.id != EMPTY && !updated[idx]) {
     BEHAVIORS[p.id]->update(x, y, p.id, *this);
-  }
-
-  // 3. Thermal Conductivity (Optimized: only if there's heat to move)
-  if (std::abs(p.temp) > 0.1f) {
-    int dx[] = {0, 0, 1, -1};
-    int dy[] = {1, -1, 0, 0};
-    for (int i = 0; i < 4; i++) {
-      int nx = x + dx[i];
-      int ny = y + dy[i];
-      if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
-        int nIdx = getIndex(nx, ny);
-        float conduct =
-            (PROPS[p.id].conductivity + PROPS[cells[nIdx].id].conductivity) *
-            0.5f;
-        float diff = (p.temp - cells[nIdx].temp) * conduct * 0.2f;
-
-        if (std::abs(diff) > 0.01f) {
-          p.temp -= diff;
-          cells[nIdx].temp += diff;
-          // Keep chunks awake during heat transfer
-          wakeChunk(x, y);
-          wakeChunk(nx, ny);
-        }
-      }
-    }
   }
 }
 
@@ -378,7 +381,7 @@ void Grid::handleReactions(int x, int y) {
 
       // VOLUME EXPANSION: Spawn a second steam particle if there is space
       // Steam occupies significantly more volume than water
-      int spawnDx[] = {0, 0, 1, -1, 1, -1, 1, -1};
+      int spawnDx[] = {0, 0, 1, -1, 1, -1, 1, 1};
       int spawnDy[] = {-1, 1, 0, 0, -1, -1, 1, 1};
       for (int i = 0; i < 8; i++) {
         int nx = x + spawnDx[i];
@@ -442,10 +445,18 @@ void Grid::handleReactions(int x, int y) {
       continue;
 
     ElementID neighbor = getPixel(nx, ny);
+    int nIdx = getIndex(nx, ny);
+
+    // CONTACT BOILING (Handle hot solids before skipping)
+    if (current == WATER && cells[nIdx].temp > 100.0f &&
+        PROPS[neighbor].isSolid) {
+      // Flash heat transfer from hot rock/metal/wood
+      cells[idx].temp += 10.0f;
+    }
+
     if (neighbor == ROCK || neighbor == METAL)
       continue;
 
-    int nIdx = getIndex(nx, ny);
     if (updated[nIdx])
       continue;
 

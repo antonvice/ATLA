@@ -5,7 +5,7 @@
 const ElementProps PROPS[COUNT] = {
     // Name,   Color,              Density, Disp, Move, Gas, Solid, Life, Cond
     {"Air", {20, 20, 25, 0}, 0.0f, 0, false, false, false, 0, 0.05f},
-    {"Rock", {100, 100, 105, 255}, 100.0f, 0, true, false, true, 0, 0.2f},
+    {"Rock", {100, 100, 105, 255}, 100.0f, 0, false, false, true, 0, 0.2f},
     {"Sand", {230, 190, 110, 255}, 2.0f, 0, true, false, true, 0, 0.1f},
     {"Water", {40, 120, 250, 255}, 1.0f, 5, true, false, false, 0, 0.3f},
     {"Mud", {80, 50, 20, 255}, 1.5f, 2, true, false, true, 0, 0.2f},
@@ -14,12 +14,12 @@ const ElementProps PROPS[COUNT] = {
     {"Steam", {200, 200, 210, 150}, -0.5f, 5, true, true, false, 100, 0.02f},
     {"Lava", {255, 60, 0, 255}, 1.3f, 2, true, false, false, 0, 0.5f},
     {"Snow", {240, 245, 255, 255}, 0.8f, 0, true, false, true, 0, 0.1f},
-    {"Wood", {120, 80, 40, 255}, 0.7f, 0, true, false, true, 0, 0.05f},
+    {"Wood", {120, 80, 40, 255}, 0.7f, 0, false, false, true, 0, 0.05f},
     {"Metal", {160, 165, 175, 255}, 150.0f, 0, false, false, true, 0, 0.9f},
     {"Void", {40, 0, 40, 255}, 0.0f, 0, false, false, false, 0, 0.0f},
     {"Fan", {80, 80, 100, 255}, 0.0f, 0, false, false, true, 0, 0.1f},
     {"Clone", {255, 255, 0, 255}, 0.0f, 0, false, false, true, 0, 0.1f},
-    {"BWood", {180, 60, 20, 255}, 0.6f, 0, true, false, true, 300, 0.1f},
+    {"BWood", {180, 60, 20, 255}, 0.6f, 0, false, false, true, 300, 0.1f},
     {"Ash", {60, 60, 60, 255}, 0.1f, 0, true, false, true, 0, 0.1f},
 };
 
