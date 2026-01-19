@@ -63,10 +63,7 @@ public:
     }
 
     if (actionPressed && ability) {
-      float dist = Vector2Distance(pos, mousePos);
-      if (dist < range) {
-        ability->performPrimary(mousePos, pos, grid, bm);
-      }
+      ability->performPrimary(mousePos, pos, grid, bm);
     }
 
     updatePhysics(grid);
@@ -213,9 +210,6 @@ public:
     // Health Bar
     DrawRectangle(rec.x, rec.y - 10, rec.width, 4, BLACK);
     DrawRectangle(rec.x, rec.y - 10, rec.width * (health / 100.0f), 4, GREEN);
-
-    DrawCircleLines(rec.x + rec.width / 2, rec.y + rec.height / 2,
-                    range * scale, Fade(GRAY, 0.15f));
   }
 };
 
