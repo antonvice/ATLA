@@ -39,6 +39,7 @@ int main() {
   int brushSize = 5;
   Vector2 lastMousePos = {-1, -1};
   bool showHeatMap = false;
+  bool showAirVectors = false;
 
   const int PALETTE_HEIGHT = 60;
   const int SLOT_SIZE = 45;
@@ -260,6 +261,39 @@ int main() {
                           ay * Grid::AIR_SCALE * SCALE, Grid::AIR_SCALE * SCALE,
                           Grid::AIR_SCALE * SCALE,
                           Fade(BLUE, std::min(p / 20.0f, 0.8f)));
+          }
+        }
+      }
+    }
+
+    // TOGGLE AIR VECTORS
+    if (IsKeyPressed(KEY_V))
+      showAirVectors = !showAirVectors;
+
+    // Visualize Air Vectors (Press 'V')
+    if (showAirVectors) {
+      for (int ay = 0; ay < grid.airH; ay++) {
+        for (int ax = 0; ax < grid.airW; ax++) {
+          auto &c = grid.airGrid[ay * grid.airW + ax];
+
+          // Only draw if there's significant movement
+          if (std::abs(c.vx) > 0.1f || std::abs(c.vy) > 0.1f) {
+            Vector2 startPos = {(float)ax * Grid::AIR_SCALE * SCALE +
+                                    (Grid::AIR_SCALE * SCALE / 2),
+                                (float)ay * Grid::AIR_SCALE * SCALE +
+                                    (Grid::AIR_SCALE * SCALE / 2)};
+
+            // Scale line length by velocity magnitude
+            Vector2 endPos = {startPos.x + c.vx * 2.0f,
+                              startPos.y + c.vy * 2.0f};
+
+            // Color based on pressure (Blue = Low, Red = High)
+            Color flowCol = ColorFromHSV(
+                std::clamp(240.0f - c.pressure * 10.0f, 0.0f, 240.0f), 0.8f,
+                0.9f);
+
+            DrawLineV(startPos, endPos, Fade(flowCol, 0.6f));
+            DrawCircleV(endPos, 1, Fade(flowCol, 0.8f)); // Head of the vector
           }
         }
       }

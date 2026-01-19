@@ -50,17 +50,47 @@ public:
       ability->processInput(actionPressed, mousePos, pos, grid, bm);
     }
 
-    updatePhysics(grid);
+    updatePhysics(grid, mousePos);
   }
 
-  void updatePhysics(Grid &grid) {
-    // 1. Air Gust Inheritance
+  void updatePhysics(Grid &grid, Vector2 mousePos) {
+    // 1. Air Gust Inheritance with Directional Masking
     int ax = (int)(pos.x + size.x / 2) / Grid::AIR_SCALE;
     int ay = (int)(pos.y + size.y / 2) / Grid::AIR_SCALE;
     if (ax >= 0 && ax < grid.airW && ay >= 0 && ay < grid.airH) {
       auto &air = grid.airGrid[ay * grid.airW + ax];
-      vel.x += air.vx * 0.005f;
-      vel.y += air.vy * 0.005f;
+
+      // --- DIRECTIONAL MASKING ---
+      // 1. Calculate the vector from player center to mouse (Aim Direction)
+      Vector2 centerPos = {pos.x + size.x / 2, pos.y + size.y / 2};
+      Vector2 aimDir = Vector2Normalize(Vector2Subtract(mousePos, centerPos));
+
+      // 2. Air Vector
+      Vector2 airVec = {air.vx, air.vy};
+      Vector2 airDir = Vector2Normalize(airVec);
+
+      // 3. Dot Product: Is air moving roughly in the same direction we are
+      // aiming? 1.0 = Same direction, -1.0 = Opposite direction
+      float alignment = Vector2DotProduct(aimDir, airDir);
+
+      float weight = 0.005f; // Base weight (lowered from original 0.05f)
+
+      // 4. MASKING: If air is moving WITH our aim (> 0.5), it's likely "pull"
+      // from our own spray. Ignore it to prevent kite-surfing.
+      if (alignment > 0.5f) {
+        weight = 0.0f;
+      }
+
+      // 5. ROCKET JUMP: If air is moving UP (-Y) and we are shooting DOWN (+Y),
+      // we want to ride that pillar of air.
+      // alignment will be close to -1.0 here (air UP, aim DOWN).
+      // Check specifically if air vector is significantly UP.
+      if (air.vy < -5.0f && aimDir.y > 0.5f) {
+        weight = 0.015f; // Boost the weight for rocket jumping (3x base)
+      }
+
+      vel.x += air.vx * weight;
+      vel.y += air.vy * weight;
     }
 
     // 2. Gravity
