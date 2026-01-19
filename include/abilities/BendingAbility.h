@@ -11,12 +11,33 @@ class BendingAbility {
 public:
   virtual ~BendingAbility() = default;
 
-  // Logic for Primary Action (L-Click)
-  // Called every frame. 'isDown' is true if the action button is currently
-  // held.
+  // Main Input Loop (Do not override unless necessary)
   virtual void processInput(bool isDown, Vector2 mousePos, Vector2 playerPos,
-                            Grid &grid, BendingManager &bm) = 0;
+                            Grid &grid, BendingManager &bm) {
+    if (isDown) {
+      inputDuration++;
+      if (inputDuration > HOLD_THRESHOLD) {
+        executeHold(mousePos, playerPos, grid, bm);
+      }
+    } else {
+      if (inputDuration > 0 && inputDuration <= HOLD_THRESHOLD) {
+        executeTap(mousePos, playerPos, grid, bm);
+      }
+      inputDuration = 0;
+    }
+  }
 
+  // Hook methods for discrete actions
+  virtual void executeTap(Vector2 mousePos, Vector2 playerPos, Grid &grid,
+                          BendingManager &bm) {}
+  virtual void executeHold(Vector2 mousePos, Vector2 playerPos, Grid &grid,
+                           BendingManager &bm) {}
+
+protected:
+  int inputDuration = 0;
+  const int HOLD_THRESHOLD = 15; // Frames before "Hold" kicks in (~250ms)
+
+public:
   // Passive buffs
   virtual float getHeatResistance() {
     return 0.0f;
