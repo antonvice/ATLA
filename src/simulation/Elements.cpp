@@ -10,10 +10,10 @@ const ElementProps PROPS[COUNT] = {
     {"Water", {40, 120, 250, 255}, 1.0f, 5, true, false, false, 0, 0.3f},
     {"Mud", {80, 50, 20, 255}, 1.5f, 2, true, false, true, 0, 0.2f},
     {"Fire", {255, 100, 20, 255}, -1.0f, 3, true, true, false, 50, 0.5f},
-    {"Ice", {180, 220, 255, 255}, 0.9f, 0, false, false, true, 0, 0.4f},
+    {"Ice", {180, 220, 255, 255}, 0.9f, 0, true, false, true, 0, 0.4f},
     {"Steam", {200, 200, 210, 150}, -0.5f, 5, true, true, false, 100, 0.2f},
-    {"Lava", {255, 60, 0, 255}, 5.0f, 1, true, false, false, 0, 0.5f},
-    {"Snow", {240, 245, 255, 255}, 2.0f, 0, true, false, true, 0, 0.1f},
+    {"Lava", {255, 60, 0, 255}, 5.0f, 3, true, false, false, 0, 0.5f},
+    {"Snow", {240, 245, 255, 255}, 0.8f, 0, true, false, true, 0, 0.1f},
     {"Wood", {120, 80, 40, 255}, 0.7f, 0, true, false, true, 0, 0.05f},
     {"Metal", {160, 165, 175, 255}, 150.0f, 0, false, false, true, 0, 0.9f},
     {"Void", {40, 0, 40, 255}, 0.0f, 0, false, false, false, 0, 0.0f},
@@ -92,6 +92,23 @@ public:
   }
 };
 
+class IceBehavior : public ElementBehavior {
+public:
+  void update(int x, int y, ElementID id, Grid &grid) const override {
+    // 1. Fall like a solid
+    MovableSolidBehavior msb;
+    msb.update(x, y, id, grid);
+
+    // 2. Melt slowly
+    // We check if we still exist at this position (msb might have moved us)
+    if (grid.getPixel(x, y) == ICE) {
+      if (GetRandomValue(0, 1000) < 2) { // Very slow melt
+        grid.setPixel(x, y, WATER);
+      }
+    }
+  }
+};
+
 // Behavior instances
 static EmptyBehavior emptyBehavior;
 static SolidBehavior solidBehavior;
@@ -104,6 +121,7 @@ static FanBehavior fanBehavior;
 static CloneBehavior cloneBehavior;
 static BurningWoodBehavior burningWoodBehavior;
 static AshBehavior ashBehavior;
+static IceBehavior iceBehavior;
 
 const ElementBehavior *BEHAVIORS[COUNT] = {
     &emptyBehavior,        // EMPTY
@@ -112,7 +130,7 @@ const ElementBehavior *BEHAVIORS[COUNT] = {
     &liquidBehavior,       // WATER
     &movableSolidBehavior, // MUD
     &fireBehavior,         // FIRE
-    &solidBehavior,        // ICE
+    &iceBehavior,          // ICE
     &gasBehavior,          // STEAM
     &liquidBehavior,       // LAVA
     &movableSolidBehavior, // SNOW
@@ -172,121 +190,38 @@ void MovableSolidBehavior::update(int x, int y, ElementID myId,
 // --- LiquidBehavior Implementation ---
 void LiquidBehavior::update(int x, int y, ElementID myId, Grid &grid) const {
   const ElementProps &props = PROPS[myId];
-  PixelData &p = grid.getPixelData(x, y);
 
-  // 1. Momentum-based movement (Splash)
-  if (std::abs(p.vx) > 0.1f || std::abs(p.vy) > 0.1f) {
-    int nx = x + (int)p.vx;
-    int ny = y + (int)p.vy;
-    if (grid.canMoveTo(nx, ny, myId)) {
-      grid.movePixel(x, y, nx, ny);
-      return;
-    }
-  }
+  // 1. VISCOSITY (Lava is thick, Water is thin)
+  // Lava moves like sludge. Move 40% of the time.
+  if (myId == LAVA && GetRandomValue(0, 100) > 60)
+    return;
 
-  // 2. Gravity (Immediate Priority)
+  // 2. PRIMARY GRAVITY
   if (grid.canMoveTo(x, y + 1, myId)) {
-    // Add small downward velocity for momentum
-    p.vy += 0.2f;
-
-    ElementID below = grid.getPixel(x, y + 1);
-    if (below != EMPTY) {
-      // If the thing below is a solid, we prefer displacement over swapping to
-      // the top
-      int side = (GetRandomValue(0, 1) == 0) ? 1 : -1;
-      // Search slightly wider for displacement to avoid "teleporting" solids to
-      // top
-      for (int range = 1; range <= 2; range++) {
-        if (grid.getPixel(x + (side * range), y) == EMPTY) {
-          grid.setPixel(x, y + 1, myId);
-          grid.markUpdated(x, y + 1);
-          grid.setPixel(x + (side * range), y, below);
-          grid.markUpdated(x + (side * range), y);
-          grid.setPixel(x, y, EMPTY);
-          grid.markUpdated(x, y);
-          return;
-        } else if (grid.getPixel(x - (side * range), y) == EMPTY) {
-          grid.setPixel(x, y + 1, myId);
-          grid.markUpdated(x, y + 1);
-          grid.setPixel(x - (side * range), y, below);
-          grid.markUpdated(x - (side * range), y);
-          grid.setPixel(x, y, EMPTY);
-          grid.markUpdated(x, y);
-          return;
-        }
-      }
-
-      // If we are LAVA and the thing below is SOLID, don't swap just yet
-      // This forces the reaction to melt it instead of teleporting it
-      if (myId == LAVA && PROPS[below].isSolid) {
-        return;
-      }
-    }
+    // Give it a tiny bit of momentum so kinetic physics takes over
+    grid.getPixelData(x, y).vy += 0.5f;
     grid.movePixel(x, y, x, y + 1);
     return;
   }
 
-  // 3. Seeping (Deterministic Density Swap / Saturation)
-  if (grid.getPixel(x, y + 1) == SAND) {
-    if (GetRandomValue(0, 100) < 5) {
-      grid.setPixel(x, y + 1, MUD);
-      grid.setPixel(x, y, EMPTY);
-      return;
-    }
-  }
-
-  // 4. Diagonal Fall (Standard pile formation)
+  // 3. DIAGONAL SETTLING
   int dir = (GetRandomValue(0, 1) == 0) ? -1 : 1;
   if (grid.canMoveTo(x + dir, y + 1, myId)) {
-    ElementID target = grid.getPixel(x + dir, y + 1);
-    if (target != EMPTY) {
-      int side = (dir == 1) ? -1 : 1; // Opposite of fall direction
-      if (grid.getPixel(x + side, y) == EMPTY) {
-        grid.setPixel(x + dir, y + 1, myId);
-        grid.markUpdated(x + dir, y + 1);
-        grid.setPixel(x + side, y, target);
-        grid.markUpdated(x + side, y);
-        grid.setPixel(x, y, EMPTY);
-        grid.markUpdated(x, y);
-        return;
-      }
-    }
     grid.movePixel(x, y, x + dir, y + 1);
     return;
   } else if (grid.canMoveTo(x - dir, y + 1, myId)) {
-    ElementID target = grid.getPixel(x - dir, y + 1);
-    if (target != EMPTY) {
-      int side = (dir == 1) ? 1 : -1; // Opposite of fall direction
-      if (grid.getPixel(x + side, y) == EMPTY) {
-        grid.setPixel(x - dir, y + 1, myId);
-        grid.markUpdated(x - dir, y + 1);
-        grid.setPixel(x + side, y, target);
-        grid.markUpdated(x + side, y);
-        grid.setPixel(x, y, EMPTY);
-        grid.markUpdated(x, y);
-        return;
-      }
-    }
     grid.movePixel(x, y, x - dir, y + 1);
     return;
   }
 
-  // 5. Proper Horizontal Flow (No Tunneling)
-  int directions[] = {dir, -dir};
-  for (int d : directions) {
-    int furthestX = x;
-    for (int i = 1; i <= props.dispersion; i++) {
-      int tx = x + (d * i);
-      if (grid.canMoveTo(tx, y, myId)) {
-        furthestX = tx;
-      } else {
-        break;
-      }
-    }
-
-    if (furthestX != x) {
-      grid.movePixel(x, y, furthestX, y);
-      return;
+  // 4. CONTROLLED HORIZONTAL FLOW
+  // Instead of jumping 'dispersion' pixels, we move 1 pixel at a time
+  // This prevents the "sideways teleport" growth.
+  for (int i = 0; i < props.dispersion; i++) {
+    int flowDir = (GetRandomValue(0, 1) == 0) ? -1 : 1;
+    if (grid.canMoveTo(x + flowDir, y, myId)) {
+      grid.movePixel(x, y, x + flowDir, y);
+      return; // Exit after moving 1 pixel to keep it smooth
     }
   }
 }
