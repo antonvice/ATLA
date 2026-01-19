@@ -144,16 +144,10 @@ int main() {
       }
       lastMousePos = m;
     } else if (playerMode) {
-      // Player Movement
-      float speed = 2.0f;
-      if (IsKeyDown(KEY_W))
-        player.pos.y -= speed;
-      if (IsKeyDown(KEY_S))
-        player.pos.y += speed;
-      if (IsKeyDown(KEY_A))
-        player.pos.x -= speed;
-      if (IsKeyDown(KEY_D))
-        player.pos.x += speed;
+      // Player Input
+      bool moveLeft = IsKeyDown(KEY_A);
+      bool moveRight = IsKeyDown(KEY_D);
+      bool jump = IsKeyPressed(KEY_W);
 
       // Keep player inside simulation bounds
       player.pos.x = std::clamp(player.pos.x, 0.0f, (float)SIM_W - 1);
@@ -170,7 +164,8 @@ int main() {
         player.affinity = BenderClass::AIR;
 
       Vector2 simMouse = {m.x / SCALE, m.y / SCALE};
-      player.update(simMouse, IsMouseButtonDown(MOUSE_LEFT_BUTTON), grid, bm);
+      player.update(simMouse, IsMouseButtonDown(MOUSE_LEFT_BUTTON), moveLeft,
+                    moveRight, jump, grid, bm);
     } else {
       lastMousePos = {-1, -1}; // Reset
     }
