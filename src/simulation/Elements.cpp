@@ -14,11 +14,13 @@ const ElementProps PROPS[COUNT] = {
     {"Steam", {200, 200, 210, 150}, -0.5f, 5, true, true, false, 100},
     {"Lava", {255, 60, 0, 255}, 5.0f, 1, true, false, false, 0},
     {"Snow", {240, 245, 255, 255}, 2.0f, 0, true, false, true, 0},
-    {"Wood", {120, 80, 40, 255}, 95.0f, 0, false, false, true, 0},
+    {"Wood", {120, 80, 40, 255}, 0.7f, 0, true, false, true, 0},
     {"Metal", {160, 165, 175, 255}, 150.0f, 0, false, false, true, 0},
     {"Void", {40, 0, 40, 255}, 0.0f, 0, false, false, false, 0},
     {"Fan", {80, 80, 100, 255}, 0.0f, 0, false, false, true, 0},
     {"Clone", {255, 255, 0, 255}, 0.0f, 0, false, false, true, 0},
+    {"BWood", {180, 60, 20, 255}, 0.6f, 0, true, false, true, 300},
+    {"Ash", {60, 60, 60, 255}, 1.2f, 0, true, false, true, 0},
 };
 
 // Behavior classes
@@ -62,6 +64,39 @@ public:
   ElementID getID() const override { return CLNE; }
 };
 
+class BurningWoodBehavior : public ElementBehavior {
+public:
+  void update(int x, int y, Grid &grid) const override {
+    // 1. Move like solid (fall)
+    MovableSolidBehavior msb;
+    msb.update(x, y, grid);
+
+    // 2. Spawn Fire randomly above
+    if (GetRandomValue(0, 100) < 5) {
+      if (grid.getPixel(x, y - 1) == EMPTY) {
+        grid.setPixel(x, y - 1, FIRE);
+        grid.markUpdated(x, y - 1);
+      }
+    }
+
+    // 3. Decay to Ash or Fire
+    if (GetRandomValue(0, 1000) < 5) { // Slow decay
+      grid.setPixel(x, y, ASH);
+      grid.markUpdated(x, y);
+    }
+  }
+  ElementID getID() const override { return BWOOD; }
+};
+
+class AshBehavior : public ElementBehavior {
+public:
+  void update(int x, int y, Grid &grid) const override {
+    MovableSolidBehavior msb;
+    msb.update(x, y, grid);
+  }
+  ElementID getID() const override { return ASH; }
+};
+
 // Behavior instances
 static EmptyBehavior emptyBehavior;
 static SolidBehavior solidBehavior;
@@ -72,13 +107,16 @@ static FireBehavior fireBehavior;
 static VoidBehavior voidBehavior;
 static FanBehavior fanBehavior;
 static CloneBehavior cloneBehavior;
+static BurningWoodBehavior burningWoodBehavior;
+static AshBehavior ashBehavior;
 
 const ElementBehavior *BEHAVIORS[COUNT] = {
     &emptyBehavior,        &movableSolidBehavior, &movableSolidBehavior,
     &liquidBehavior,       &movableSolidBehavior, &fireBehavior,
     &movableSolidBehavior, &gasBehavior,          &liquidBehavior,
-    &movableSolidBehavior, &solidBehavior,        &solidBehavior,
-    &voidBehavior,         &fanBehavior,          &cloneBehavior};
+    &movableSolidBehavior, &movableSolidBehavior, &solidBehavior,
+    &voidBehavior,         &fanBehavior,          &cloneBehavior,
+    &burningWoodBehavior,  &ashBehavior};
 
 // --- MovableSolidBehavior Implementation ---
 void MovableSolidBehavior::update(int x, int y, Grid &grid) const {
@@ -94,14 +132,20 @@ void MovableSolidBehavior::update(int x, int y, Grid &grid) const {
       if (grid.getPixel(x + 1, y) == EMPTY) {
         // Swap: Me -> (x, y+1), Victim -> (x+1, y)
         grid.setPixel(x, y + 1, myId);
+        grid.markUpdated(x, y + 1);
         grid.setPixel(x + 1, y, below);
+        grid.markUpdated(x + 1, y);
         grid.setPixel(x, y, EMPTY);
+        grid.markUpdated(x, y);
         return;
       } else if (grid.getPixel(x - 1, y) == EMPTY) {
         // Swap: Me -> (x, y+1), Victim -> (x-1, y)
         grid.setPixel(x, y + 1, myId);
+        grid.markUpdated(x, y + 1);
         grid.setPixel(x - 1, y, below);
+        grid.markUpdated(x - 1, y);
         grid.setPixel(x, y, EMPTY);
+        grid.markUpdated(x, y);
         return;
       }
     }

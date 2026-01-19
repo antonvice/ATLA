@@ -57,6 +57,7 @@ public:
   // Performance Helpers
   void wakeChunk(int x, int y);
   void wakeNeighbors(int x, int y);
+  void markUpdated(int x, int y); // Added helper
 
 private:
   int getIndex(int x, int y) const;

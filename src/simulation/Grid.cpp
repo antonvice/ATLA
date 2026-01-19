@@ -35,6 +35,12 @@ void Grid::wakeNeighbors(int x, int y) {
   }
 }
 
+void Grid::markUpdated(int x, int y) {
+  if (x < 0 || x >= width || y < 0 || y >= height)
+    return;
+  updated[getIndex(x, y)] = 1;
+}
+
 void Grid::update() {
   // 1. Air Field Update
   updateAir();
@@ -276,7 +282,8 @@ void Grid::handleReactions(int x, int y) {
         }
       }
       if (neighbor == WOOD) {
-        cells[nIdx] = FIRE; // Lava burns wood
+        cells[nIdx] = BWOOD; // Lava ignites wood
+        updated[nIdx] = 1;
         wakeNeighbors(nx, ny);
       }
     }
@@ -284,15 +291,21 @@ void Grid::handleReactions(int x, int y) {
     // 2. FIRE REACTIONS
     if (current == FIRE) {
       if (neighbor == WOOD) {
-        if (GetRandomValue(0, 100) > 90)
-          cells[nIdx] = FIRE; // Spreading
+        if (GetRandomValue(0, 100) > 90) { // Keep slow probability
+          cells[nIdx] = BWOOD;             // Fire ignites wood
+          updated[nIdx] = 1;
+        }
+      }
+      if (neighbor == BWOOD) {
+        // Spreading between burning wood?
+        // Or maybe BWOOD neighbor to WOOD?
+        // Let's add BWood spreading to Wood logic below, or here if neighbor is
+        // Wood But here 'current' is FIRE. If Neighbor is BWOOD, nothing
+        // happens.
       }
       if (neighbor == SAND) {
         cells[nIdx] = LAVA; // Melt sand into lava
-        // Optional: extinguish fire or keep it?
-        // Usually fire melts sand and consumes itself or stays.
-        // Let's keep fire for now, or maybe consume it to simulate energy
-        // transfer? Guide just says "sand with fire should melt into lava".
+        updated[nIdx] = 1;
         wakeNeighbors(nx, ny);
       }
       if (neighbor == WATER || neighbor == SNOW || neighbor == ICE) {
@@ -320,6 +333,26 @@ void Grid::handleReactions(int x, int y) {
         cells[nIdx] = ROCK;
         updated[idx] = 1;
         updated[nIdx] = 1;
+        return;
+      }
+    }
+
+    // 4. BURNING WOOD REACTIONS
+    if (current == BWOOD) {
+      if (neighbor == WOOD) {
+        if (GetRandomValue(0, 100) < 5) { // Slow spread
+          cells[nIdx] = BWOOD;
+          updated[nIdx] = 1;
+          wakeNeighbors(nx, ny);
+        }
+      }
+      if (neighbor == WATER) {
+        // Extinguish
+        cells[idx] = WOOD; // Wet wood / Extinguished
+        cells[nIdx] = STEAM;
+        updated[idx] = 1;
+        updated[nIdx] = 1;
+        wakeNeighbors(x, y);
         return;
       }
     }

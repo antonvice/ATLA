@@ -21,6 +21,8 @@ enum ElementID {
   VOID,
   FAN,
   CLNE,
+  BWOOD,
+  ASH,
   COUNT
 };
 

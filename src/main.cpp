@@ -178,7 +178,8 @@ int main() {
     DrawText("9, W, M: Snow, Wood, Metal", 25, yOff + 36, 13, GRAY);
     DrawText("0: Eraser  |  X: ERASE ALL", 25, yOff + 54, 13,
              {230, 80, 80, 255});
-    DrawText("Hold 'C' for Active Chunks", 25, yOff + 75, 12, DARKGRAY);
+    DrawText("A / Mid-Click: Air Gust", 25, yOff + 72, 12, GRAY);
+    DrawText("[ ]: Brush Size  |  C: Debug", 25, yOff + 90, 12, DARKGRAY);
 
     // Performance
     DrawRectangleRounded({(float)W_WIDTH - 120, 10, 110, 40}, 0.2f, 10,
