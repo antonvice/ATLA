@@ -376,6 +376,22 @@ void Grid::handleReactions(int x, int y) {
           150.0f; // Birth Steam at high temp to survive ambient air
       updated[idx] = 1;
 
+      // VOLUME EXPANSION: Spawn a second steam particle if there is space
+      // Steam occupies significantly more volume than water
+      int spawnDx[] = {0, 0, 1, -1, 1, -1, 1, -1};
+      int spawnDy[] = {-1, 1, 0, 0, -1, -1, 1, 1};
+      for (int i = 0; i < 8; i++) {
+        int nx = x + spawnDx[i];
+        int ny = y + spawnDy[i];
+        if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
+          if (isEmpty(nx, ny)) {
+            setPixel(nx, ny, STEAM, cells[idx].vx, cells[idx].vy, 150.0f);
+            updated[getIndex(nx, ny)] = 1;
+            break;
+          }
+        }
+      }
+
       // BOILING EXPANSION: Inject pressure when the phase actually changes
       int ax = x / AIR_SCALE;
       int ay = y / AIR_SCALE;
