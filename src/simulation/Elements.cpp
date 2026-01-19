@@ -3,30 +3,30 @@
 #include <iostream>
 
 const ElementProps PROPS[COUNT] = {
-    // Name,   Color,              Density, Disp, Move, Gas, Solid, Life
-    {"Air", {20, 20, 25, 0}, 0.0f, 0, false, false, false, 0},
-    {"Rock", {100, 100, 105, 255}, 100.0f, 0, false, false, true, 0},
-    {"Sand", {230, 190, 110, 255}, 2.0f, 0, true, false, true, 0},
-    {"Water", {40, 120, 250, 255}, 1.0f, 5, true, false, false, 0},
-    {"Mud", {80, 50, 20, 255}, 1.5f, 2, true, false, true, 0},
-    {"Fire", {255, 100, 20, 255}, -1.0f, 3, true, true, false, 50},
-    {"Ice", {180, 220, 255, 255}, 0.9f, 0, false, false, true, 0},
-    {"Steam", {200, 200, 210, 150}, -0.5f, 5, true, true, false, 100},
-    {"Lava", {255, 60, 0, 255}, 5.0f, 1, true, false, false, 0},
-    {"Snow", {240, 245, 255, 255}, 2.0f, 0, true, false, true, 0},
-    {"Wood", {120, 80, 40, 255}, 0.7f, 0, true, false, true, 0},
-    {"Metal", {160, 165, 175, 255}, 150.0f, 0, false, false, true, 0},
-    {"Void", {40, 0, 40, 255}, 0.0f, 0, false, false, false, 0},
-    {"Fan", {80, 80, 100, 255}, 0.0f, 0, false, false, true, 0},
-    {"Clone", {255, 255, 0, 255}, 0.0f, 0, false, false, true, 0},
-    {"BWood", {180, 60, 20, 255}, 0.6f, 0, true, false, true, 300},
-    {"Ash", {60, 60, 60, 255}, 1.2f, 0, true, false, true, 0},
+    // Name,   Color,              Density, Disp, Move, Gas, Solid, Life, Cond
+    {"Air", {20, 20, 25, 0}, 0.0f, 0, false, false, false, 0, 0.1f},
+    {"Rock", {100, 100, 105, 255}, 100.0f, 0, false, false, true, 0, 0.2f},
+    {"Sand", {230, 190, 110, 255}, 2.0f, 0, true, false, true, 0, 0.1f},
+    {"Water", {40, 120, 250, 255}, 1.0f, 5, true, false, false, 0, 0.3f},
+    {"Mud", {80, 50, 20, 255}, 1.5f, 2, true, false, true, 0, 0.2f},
+    {"Fire", {255, 100, 20, 255}, -1.0f, 3, true, true, false, 50, 0.5f},
+    {"Ice", {180, 220, 255, 255}, 0.9f, 0, false, false, true, 0, 0.4f},
+    {"Steam", {200, 200, 210, 150}, -0.5f, 5, true, true, false, 100, 0.2f},
+    {"Lava", {255, 60, 0, 255}, 5.0f, 1, true, false, false, 0, 0.5f},
+    {"Snow", {240, 245, 255, 255}, 2.0f, 0, true, false, true, 0, 0.1f},
+    {"Wood", {120, 80, 40, 255}, 0.7f, 0, true, false, true, 0, 0.05f},
+    {"Metal", {160, 165, 175, 255}, 150.0f, 0, false, false, true, 0, 0.9f},
+    {"Void", {40, 0, 40, 255}, 0.0f, 0, false, false, false, 0, 0.0f},
+    {"Fan", {80, 80, 100, 255}, 0.0f, 0, false, false, true, 0, 0.1f},
+    {"Clone", {255, 255, 0, 255}, 0.0f, 0, false, false, true, 0, 0.1f},
+    {"BWood", {180, 60, 20, 255}, 0.6f, 0, true, false, true, 300, 0.1f},
+    {"Ash", {60, 60, 60, 255}, 1.2f, 0, true, false, true, 0, 0.1f},
 };
 
 // Behavior classes
 class VoidBehavior : public ElementBehavior {
 public:
-  void update(int x, int y, Grid &grid) const override {
+  void update(int x, int y, ElementID id, Grid &grid) const override {
     // Void eats neighbors
     for (int dy = -1; dy <= 1; dy++) {
       for (int dx = -1; dx <= 1; dx++) {
@@ -39,21 +39,19 @@ public:
       }
     }
   }
-  ElementID getID() const override { return VOID; }
 };
 
 class FanBehavior : public ElementBehavior {
 public:
-  void update(int x, int y, Grid &grid) const override {
+  void update(int x, int y, ElementID id, Grid &grid) const override {
     // Fans inject velocity into air grid
     grid.applyAirGust(x, y, 2.0f, 0.0f); // Simple rightward fan for now
   }
-  ElementID getID() const override { return FAN; }
 };
 
 class CloneBehavior : public ElementBehavior {
 public:
-  void update(int x, int y, Grid &grid) const override {
+  void update(int x, int y, ElementID id, Grid &grid) const override {
     // TPT style clone: Produces whatever neighbor it touched first
     // Simplified: just produces whatever is above it
     ElementID target = grid.getPixel(x, y - 1);
@@ -61,15 +59,14 @@ public:
       grid.setPixel(x, y + 1, target);
     }
   }
-  ElementID getID() const override { return CLNE; }
 };
 
 class BurningWoodBehavior : public ElementBehavior {
 public:
-  void update(int x, int y, Grid &grid) const override {
+  void update(int x, int y, ElementID id, Grid &grid) const override {
     // 1. Move like solid (fall)
     MovableSolidBehavior msb;
-    msb.update(x, y, grid);
+    msb.update(x, y, id, grid);
 
     // 2. Spawn Fire randomly above
     if (GetRandomValue(0, 100) < 5) {
@@ -85,16 +82,14 @@ public:
       grid.markUpdated(x, y);
     }
   }
-  ElementID getID() const override { return BWOOD; }
 };
 
 class AshBehavior : public ElementBehavior {
 public:
-  void update(int x, int y, Grid &grid) const override {
+  void update(int x, int y, ElementID id, Grid &grid) const override {
     MovableSolidBehavior msb;
-    msb.update(x, y, grid);
+    msb.update(x, y, id, grid);
   }
-  ElementID getID() const override { return ASH; }
 };
 
 // Behavior instances
@@ -111,16 +106,28 @@ static BurningWoodBehavior burningWoodBehavior;
 static AshBehavior ashBehavior;
 
 const ElementBehavior *BEHAVIORS[COUNT] = {
-    &emptyBehavior,        &movableSolidBehavior, &movableSolidBehavior,
-    &liquidBehavior,       &movableSolidBehavior, &fireBehavior,
-    &movableSolidBehavior, &gasBehavior,          &liquidBehavior,
-    &movableSolidBehavior, &movableSolidBehavior, &solidBehavior,
-    &voidBehavior,         &fanBehavior,          &cloneBehavior,
-    &burningWoodBehavior,  &ashBehavior};
+    &emptyBehavior,        // EMPTY
+    &solidBehavior,        // ROCK
+    &movableSolidBehavior, // SAND
+    &liquidBehavior,       // WATER
+    &movableSolidBehavior, // MUD
+    &fireBehavior,         // FIRE
+    &solidBehavior,        // ICE
+    &gasBehavior,          // STEAM
+    &liquidBehavior,       // LAVA
+    &movableSolidBehavior, // SNOW
+    &movableSolidBehavior, // WOOD
+    &solidBehavior,        // METAL
+    &voidBehavior,         // VOID
+    &fanBehavior,          // FAN
+    &cloneBehavior,        // CLNE
+    &burningWoodBehavior,  // BWOOD
+    &ashBehavior           // ASH
+};
 
 // --- MovableSolidBehavior Implementation ---
-void MovableSolidBehavior::update(int x, int y, Grid &grid) const {
-  ElementID myId = getID();
+void MovableSolidBehavior::update(int x, int y, ElementID myId,
+                                  Grid &grid) const {
   ElementID below = grid.getPixel(x, y + 1);
 
   // Try move down
@@ -162,30 +169,38 @@ void MovableSolidBehavior::update(int x, int y, Grid &grid) const {
 }
 
 // --- LiquidBehavior Implementation ---
-void LiquidBehavior::update(int x, int y, Grid &grid) const {
-  ElementID myId = getID();
+void LiquidBehavior::update(int x, int y, ElementID myId, Grid &grid) const {
   const ElementProps &props = PROPS[myId];
+  PixelData &p = grid.getPixelData(x, y);
 
-  // 1. Gravity (Immediate Priority)
+  // 1. Momentum-based movement (Splash)
+  if (std::abs(p.vx) > 0.1f || std::abs(p.vy) > 0.1f) {
+    int nx = x + (int)p.vx;
+    int ny = y + (int)p.vy;
+    if (grid.canMoveTo(nx, ny, myId)) {
+      grid.movePixel(x, y, nx, ny);
+      return;
+    }
+  }
+
+  // 2. Gravity (Immediate Priority)
   if (grid.canMoveTo(x, y + 1, myId)) {
+    // Add small downward velocity for momentum
+    p.vy += 0.2f;
     grid.movePixel(x, y, x, y + 1);
     return;
   }
 
-  // 2. Seeping (Deterministic Density Swap / Saturation)
-  // Check if the sand can "absorb" the liquid -> becomes MUD
+  // 3. Seeping (Deterministic Density Swap / Saturation)
   if (grid.getPixel(x, y + 1) == SAND) {
-    if (GetRandomValue(0, 100) < 5) { // 5% chance to saturate
+    if (GetRandomValue(0, 100) < 5) {
       grid.setPixel(x, y + 1, MUD);
-      grid.setPixel(x, y, EMPTY); // Water is absorbed
+      grid.setPixel(x, y, EMPTY);
       return;
     }
-    // Also allow displacement for "Heavy" liquids or if we simply want to sink
-    // without reacting? For now, stick to the prompt's "Saturation" model which
-    // creates Mud.
   }
 
-  // 3. Diagonal Fall (Standard pile formation)
+  // 4. Diagonal Fall (Standard pile formation)
   int dir = (GetRandomValue(0, 1) == 0) ? -1 : 1;
   if (grid.canMoveTo(x + dir, y + 1, myId)) {
     grid.movePixel(x, y, x + dir, y + 1);
@@ -195,20 +210,16 @@ void LiquidBehavior::update(int x, int y, Grid &grid) const {
     return;
   }
 
-  // 4. Proper Horizontal Flow (No Tunneling)
-  // Check incrementally to ensure we don't pass through walls.
+  // 5. Proper Horizontal Flow (No Tunneling)
   int directions[] = {dir, -dir};
   for (int d : directions) {
     int furthestX = x;
     for (int i = 1; i <= props.dispersion; i++) {
       int tx = x + (d * i);
-      // We must check if the PATH is clear.
-      // canMoveTo checks density. If 'tx' is a wall (Rock), density check
-      // fails, matches logic.
       if (grid.canMoveTo(tx, y, myId)) {
         furthestX = tx;
       } else {
-        break; // Path is blocked by a solid or denser liquid
+        break;
       }
     }
 
@@ -220,19 +231,19 @@ void LiquidBehavior::update(int x, int y, Grid &grid) const {
 }
 
 // --- GasBehavior Implementation ---
-void GasBehavior::update(int x, int y, Grid &grid) const {
-  if (grid.canMoveTo(x, y - 1, getID())) {
+void GasBehavior::update(int x, int y, ElementID id, Grid &grid) const {
+  if (grid.canMoveTo(x, y - 1, id)) {
     grid.movePixel(x, y, x, y - 1);
   } else {
     int dir = (GetRandomValue(0, 1) == 0) ? -1 : 1;
-    if (grid.canMoveTo(x + dir, y - 1, getID())) {
+    if (grid.canMoveTo(x + dir, y - 1, id)) {
       grid.movePixel(x, y, x + dir, y - 1);
-    } else if (grid.canMoveTo(x - dir, y - 1, getID())) {
+    } else if (grid.canMoveTo(x - dir, y - 1, id)) {
       grid.movePixel(x, y, x - dir, y - 1);
     } else {
-      if (grid.canMoveTo(x + dir, y, getID())) {
+      if (grid.canMoveTo(x + dir, y, id)) {
         grid.movePixel(x, y, x + dir, y);
-      } else if (grid.canMoveTo(x - dir, y, getID())) {
+      } else if (grid.canMoveTo(x - dir, y, id)) {
         grid.movePixel(x, y, x - dir, y);
       }
     }
@@ -241,8 +252,8 @@ void GasBehavior::update(int x, int y, Grid &grid) const {
     grid.setPixel(x, y, EMPTY);
 }
 
-void FireBehavior::update(int x, int y, Grid &grid) const {
-  GasBehavior::update(x, y, grid);
+void FireBehavior::update(int x, int y, ElementID id, Grid &grid) const {
+  GasBehavior::update(x, y, id, grid);
   if (GetRandomValue(0, 100) < 15) {
     grid.setPixel(x, y, (GetRandomValue(0, 1) == 0) ? STEAM : EMPTY);
   }

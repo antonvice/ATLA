@@ -28,6 +28,7 @@ int main() {
 
   int brushSize = 5;
   Vector2 lastMousePos = {-1, -1};
+  bool showHeatMap = false;
 
   while (!WindowShouldClose()) {
     // --- Input ---
@@ -55,6 +56,10 @@ int main() {
       currentElement = METAL;
     if (IsKeyPressed(KEY_ZERO))
       currentElement = EMPTY;
+
+    // TOGGLE HEATMAP
+    if (IsKeyPressed(KEY_H))
+      showHeatMap = !showHeatMap;
 
     // ERASE ALL
     if (IsKeyPressed(KEY_X))
@@ -128,7 +133,39 @@ int main() {
     // --- Rendering ---
     Color *pixels = (Color *)img.data;
     for (int i = 0; i < SIM_W * SIM_H; i++) {
-      pixels[i] = PROPS[grid.cells[i]].color;
+      const PixelData &p = grid.cells[i];
+      Color baseColor = PROPS[p.id].color;
+
+      if (p.id == EMPTY) {
+        pixels[i] = baseColor;
+        continue;
+      }
+
+      if (showHeatMap) {
+        float heat = std::clamp(p.temp / 100.0f, -1.0f, 1.0f);
+        if (heat > 0)
+          pixels[i] = {(unsigned char)(255 * heat), 0, 0, 255};
+        else
+          pixels[i] = {0, 0, (unsigned char)(255 * std::abs(heat)), 255};
+      } else {
+        // Calculate Heat Overlay
+        float t = p.temp;
+        if (t > 0) {
+          float factor = std::min(t / 100.0f, 1.0f);
+          baseColor.r =
+              (unsigned char)(baseColor.r + (255 - baseColor.r) * factor);
+          baseColor.g = (unsigned char)(baseColor.g * (1.0f - factor * 0.5f));
+          baseColor.b = (unsigned char)(baseColor.b * (1.0f - factor));
+        } else if (t < 0) {
+          float factor = std::min(std::abs(t) / 50.0f, 1.0f);
+          baseColor.r = (unsigned char)(baseColor.r * (1.0f - factor));
+          baseColor.g =
+              (unsigned char)(baseColor.g + (230 - baseColor.g) * factor);
+          baseColor.b =
+              (unsigned char)(baseColor.b + (255 - baseColor.b) * factor);
+        }
+        pixels[i] = baseColor;
+      }
     }
     UpdateTexture(tex, img.data);
 
@@ -179,7 +216,8 @@ int main() {
     DrawText("0: Eraser  |  X: ERASE ALL", 25, yOff + 54, 13,
              {230, 80, 80, 255});
     DrawText("A / Mid-Click: Air Gust", 25, yOff + 72, 12, GRAY);
-    DrawText("[ ]: Brush Size  |  C: Debug", 25, yOff + 90, 12, DARKGRAY);
+    DrawText("[ ]: Brush Size  |  C: Debug  |  H: Heat", 25, yOff + 90, 12,
+             DARKGRAY);
 
     // Performance
     DrawRectangleRounded({(float)W_WIDTH - 120, 10, 110, 40}, 0.2f, 10,

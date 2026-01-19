@@ -23,6 +23,13 @@ struct AirCell {
   float vx, vy;
 };
 
+struct PixelData {
+  ElementID id;
+  float vx, vy; // Momentum/Hidden traits
+  float temp;   // Temperature
+  int life;     // Lifetime for fire/temp
+};
+
 class Grid {
 public:
   int width, height;
@@ -30,7 +37,7 @@ public:
   static constexpr int CHUNK_SIZE = 16;
   static constexpr int AIR_SCALE = 8; // Air grid is 8x lower resolution
 
-  std::vector<ElementID> cells;
+  std::vector<PixelData> cells;       // Replace ElementID vector
   std::vector<unsigned char> updated; // Use unsigned char for faster clearing
   std::vector<Chunk> chunks;
   std::vector<AirCell> airGrid;
@@ -42,8 +49,10 @@ public:
   void updateAir();
   void applyAirGust(int x, int y, float forceX, float forceY);
   void clear();
-  void setPixel(int x, int y, ElementID id);
+  void setPixel(int x, int y, ElementID id, float vx = 0, float vy = 0,
+                float temp = 0, int life = 0);
   ElementID getPixel(int x, int y) const;
+  PixelData &getPixelData(int x, int y);
   bool isSolid(int x, int y) const;
   bool isEmpty(int x, int y) const;
   bool canMoveTo(int x, int y, ElementID myId) const;

@@ -46,13 +46,13 @@ private:
       if (grid.isSolid((int)mousePos.x, (int)mousePos.y)) {
         Vector2 vel = Vector2Normalize(Vector2Subtract(mousePos, pos));
         vel = Vector2Scale(vel, 5.0f);
-        bm.spawnEarth(mousePos, vel, 12, grid);
+        bm.spawnEarthPureCA(mousePos, vel, 12, grid);
       }
       break;
     case BenderClass::FIRE: {
       Vector2 vel = Vector2Normalize(Vector2Subtract(mousePos, pos));
       vel = Vector2Scale(vel, 8.0f);
-      bm.spawnFire(pos, vel);
+      bm.spawnFirePureCA(pos, vel, 8, grid);
     } break;
     case BenderClass::AIR: {
       Vector2 force =

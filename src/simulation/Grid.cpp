@@ -5,7 +5,7 @@
 #include <vector>
 
 Grid::Grid(int w, int h) : width(w), height(h) {
-  cells.assign(w * h, EMPTY);
+  cells.assign(w * h, {EMPTY, 0, 0, 0, 0});
   updated.assign(w * h, 0);
 
   chunkWidth = (w + CHUNK_SIZE - 1) / CHUNK_SIZE;
@@ -119,7 +119,7 @@ void Grid::applyAirGust(int x, int y, float forceX, float forceY) {
 }
 
 void Grid::clear() {
-  std::fill(cells.begin(), cells.end(), EMPTY);
+  std::fill(cells.begin(), cells.end(), PixelData{EMPTY, 0, 0, 0, 0});
   std::fill(updated.begin(), updated.end(), 0);
   for (auto &chunk : chunks) {
     chunk.active = true; // Wake all to refresh
@@ -153,43 +153,69 @@ void Grid::updateChunk(int cx, int cy) {
 
 void Grid::updateCell(int x, int y) {
   int idx = getIndex(x, y);
-  if (updated[idx])
+  PixelData &p = cells[idx];
+  if (p.id == EMPTY || updated[idx])
     return;
 
-  ElementID id = cells[idx];
-  if (id == EMPTY)
-    return;
+  // 1. Kinetic Movement (The "Trait" that replaces Objects)
+  if (std::abs(p.vx) > 0.1f || std::abs(p.vy) > 0.1f) {
+    int nextX = x + (int)p.vx;
+    int nextY = y + (int)p.vy;
 
-  // --- Apply Air Field Velocity ---
-  int ax = x / AIR_SCALE;
-  int ay = y / AIR_SCALE;
-  AirCell &air = airGrid[ay * airW + ax];
-
-  // Threshold to prevent jitter, but allow strong gusts to lift sand/water
-  if (abs(air.vx) > 0.5f || abs(air.vy) > 0.5f) {
-    int tx = x + (int)air.vx;
-    int ty = y + (int)air.vy;
-
-    if (canMoveTo(tx, ty, id)) {
-      movePixel(x, y, tx, ty);
-      return; // Air took priority this frame
+    if (canMoveTo(nextX, nextY, p.id)) {
+      movePixel(x, y, nextX, nextY);
+      // Decay velocity (friction/air resistance)
+      int newIdx = getIndex(nextX, nextY);
+      cells[newIdx].vx *= 0.98f;
+      cells[newIdx].vy *= 0.98f;
+      return;
+    } else {
+      // Collision! Transfer momentum or stop
+      p.vx = 0;
+      p.vy = 0;
     }
   }
 
-  BEHAVIORS[id]->update(x, y, *this);
+  // 2. Behavioral Movement (Standard Gravity/Liquid flow)
+  BEHAVIORS[p.id]->update(x, y, p.id, *this);
   handleReactions(x, y);
+
+  // 3. Thermal Conductivity
+  int dx[] = {0, 0, 1, -1};
+  int dy[] = {1, -1, 0, 0};
+  for (int i = 0; i < 4; i++) {
+    int nx = x + dx[i];
+    int ny = y + dy[i];
+    if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
+      int nIdx = getIndex(nx, ny);
+      float conduct =
+          (PROPS[p.id].conductivity + PROPS[cells[nIdx].id].conductivity) *
+          0.5f;
+      float diff = (p.temp - cells[nIdx].temp) * conduct * 0.2f;
+      p.temp -= diff;
+      cells[nIdx].temp += diff;
+    }
+  }
 }
 
-void Grid::setPixel(int x, int y, ElementID id) {
+void Grid::setPixel(int x, int y, ElementID id, float vx, float vy, float temp,
+                    int life) {
   if (x < 0 || x >= width || y < 0 || y >= height)
     return;
-  cells[getIndex(x, y)] = id;
+  cells[getIndex(x, y)] = {id, vx, vy, temp, life};
   wakeNeighbors(x, y);
 }
 
 ElementID Grid::getPixel(int x, int y) const {
   if (x < 0 || x >= width || y < 0 || y >= height)
     return ROCK;
+  return cells[getIndex(x, y)].id;
+}
+
+PixelData &Grid::getPixelData(int x, int y) {
+  static PixelData dummy = {ROCK, 0, 0, 0};
+  if (x < 0 || x >= width || y < 0 || y >= height)
+    return dummy;
   return cells[getIndex(x, y)];
 }
 
@@ -273,8 +299,10 @@ void Grid::handleReactions(int x, int y) {
       if (neighbor == WATER || neighbor == SNOW || neighbor == ICE) {
         // Stochastic reaction to allow "seeping" before solidifying
         if (GetRandomValue(0, 100) < 20) {
-          cells[idx] = ROCK;
-          cells[nIdx] = STEAM;
+          cells[idx].id = ROCK;
+          cells[idx].temp = 80.0f; // Still hot
+          cells[nIdx].id = STEAM;
+          cells[nIdx].temp = 100.0f; // Boiling steam
           updated[idx] = 1;
           updated[nIdx] = 1;
           wakeNeighbors(x, y);
@@ -282,7 +310,8 @@ void Grid::handleReactions(int x, int y) {
         }
       }
       if (neighbor == WOOD) {
-        cells[nIdx] = BWOOD; // Lava ignites wood
+        cells[nIdx].id = BWOOD; // Lava ignites wood
+        cells[nIdx].temp = 100.0f;
         updated[nIdx] = 1;
         wakeNeighbors(nx, ny);
       }
@@ -292,7 +321,7 @@ void Grid::handleReactions(int x, int y) {
     if (current == FIRE) {
       if (neighbor == WOOD) {
         if (GetRandomValue(0, 100) > 90) { // Keep slow probability
-          cells[nIdx] = BWOOD;             // Fire ignites wood
+          cells[nIdx].id = BWOOD;          // Fire ignites wood
           updated[nIdx] = 1;
         }
       }
@@ -304,14 +333,18 @@ void Grid::handleReactions(int x, int y) {
         // happens.
       }
       if (neighbor == SAND) {
-        cells[nIdx] = LAVA; // Melt sand into lava
+        cells[nIdx].id = LAVA; // Melt sand into lava
+        cells[nIdx].temp = 150.0f;
         updated[nIdx] = 1;
         wakeNeighbors(nx, ny);
       }
       if (neighbor == WATER || neighbor == SNOW || neighbor == ICE) {
-        cells[idx] = STEAM;
-        if (neighbor != WATER)
-          cells[nIdx] = WATER; // Melt ice/snow
+        cells[idx].id = STEAM;
+        cells[idx].temp = 100.0f;
+        if (neighbor != WATER) {
+          cells[nIdx].id = WATER; // Melt ice/snow
+          cells[nIdx].temp = 10.0f;
+        }
         updated[idx] = 1;
         wakeNeighbors(x, y);
         return;
@@ -321,16 +354,18 @@ void Grid::handleReactions(int x, int y) {
     // 3. WATER REACTIONS
     if (current == WATER) {
       if (neighbor == SAND) {
-        cells[idx] = MUD;
-        cells[nIdx] = MUD;
+        cells[idx].id = MUD;
+        cells[nIdx].id = MUD;
         updated[idx] = 1;
         updated[nIdx] = 1;
         wakeNeighbors(x, y);
         return;
       }
       if (neighbor == LAVA) {
-        cells[idx] = STEAM;
-        cells[nIdx] = ROCK;
+        cells[idx].id = STEAM;
+        cells[idx].temp = 100.0f;
+        cells[nIdx].id = ROCK;
+        cells[nIdx].temp = 80.0f;
         updated[idx] = 1;
         updated[nIdx] = 1;
         return;
@@ -341,15 +376,18 @@ void Grid::handleReactions(int x, int y) {
     if (current == BWOOD) {
       if (neighbor == WOOD) {
         if (GetRandomValue(0, 100) < 5) { // Slow spread
-          cells[nIdx] = BWOOD;
+          cells[nIdx].id = BWOOD;
+          cells[nIdx].temp = 100.0f;
           updated[nIdx] = 1;
           wakeNeighbors(nx, ny);
         }
       }
       if (neighbor == WATER) {
         // Extinguish
-        cells[idx] = WOOD; // Wet wood / Extinguished
-        cells[nIdx] = STEAM;
+        cells[idx].id = WOOD; // Wet wood / Extinguished
+        cells[idx].temp = 20.0f;
+        cells[nIdx].id = STEAM;
+        cells[nIdx].temp = 100.0f;
         updated[idx] = 1;
         updated[nIdx] = 1;
         wakeNeighbors(x, y);
