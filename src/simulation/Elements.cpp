@@ -21,6 +21,7 @@ const ElementProps PROPS[COUNT] = {
     {"Clone", {255, 255, 0, 255}, 0.0f, 0, false, false, true, 0, 0.1f},
     {"BWood", {180, 60, 20, 255}, 0.6f, 0, false, false, true, 300, 0.1f},
     {"Ash", {60, 60, 60, 255}, 0.1f, 0, true, false, true, 0, 0.1f},
+    {"Smoke", {40, 40, 45, 180}, -0.2f, 3, true, true, false, 80, 0.05f},
 };
 
 // Behavior classes
@@ -176,7 +177,8 @@ const ElementBehavior *BEHAVIORS[COUNT] = {
     &fanBehavior,          // FAN
     &cloneBehavior,        // CLNE
     &burningWoodBehavior,  // BWOOD
-    &ashBehavior           // ASH
+    &ashBehavior,          // ASH
+    &gasBehavior           // SMOKE
 };
 
 // --- MovableSolidBehavior Implementation ---
@@ -321,6 +323,7 @@ void GasBehavior::update(int x, int y, ElementID id, Grid &grid) const {
 void FireBehavior::update(int x, int y, ElementID id, Grid &grid) const {
   GasBehavior::update(x, y, id, grid);
   if (GetRandomValue(0, 100) < 15) {
-    grid.setPixel(x, y, (GetRandomValue(0, 1) == 0) ? STEAM : EMPTY);
+    int r = GetRandomValue(0, 10);
+    grid.setPixel(x, y, (r < 3) ? STEAM : (r < 7 ? SMOKE : EMPTY));
   }
 }

@@ -23,6 +23,7 @@ enum ElementID {
   CLNE,
   BWOOD,
   ASH,
+  SMOKE,
   COUNT
 };
 

@@ -24,7 +24,12 @@ int main() {
 
   Shader waterShader = LoadShader(0, "assets/shaders/water.fs");
   int timeLoc = GetShaderLocation(waterShader, "time");
+  int dataTexLoc = GetShaderLocation(waterShader, "dataTex");
   float runTime = 0.0f;
+
+  Image dataImg = GenImageColor(SIM_W, SIM_H, BLACK);
+  Texture2D dataTex = LoadTextureFromImage(dataImg);
+  SetTextureFilter(dataTex, TEXTURE_FILTER_POINT);
 
   int brushSize = 5;
   Vector2 lastMousePos = {-1, -1};
@@ -138,14 +143,25 @@ int main() {
 
     // --- Rendering ---
     Color *pixels = (Color *)img.data;
+    Color *dataPixels = (Color *)dataImg.data;
     for (int i = 0; i < SIM_W * SIM_H; i++) {
-      const PixelData &p = grid.cells[i];
-      Color baseColor = PROPS[p.id].color;
+      PixelData &p = grid.cells[i];
+      Color baseColor =
+          p.id == EMPTY ? (Color){15, 15, 18, 255} : PROPS[p.id].color;
 
-      if (p.id == EMPTY) {
-        pixels[i] = baseColor;
-        continue;
-      }
+      // FILL DATA TEXTURE: R=ID, G=Temp(Normalized), B=Pressure
+      int ax = (i % SIM_W) / Grid::AIR_SCALE;
+      int ay = (i / SIM_W) / Grid::AIR_SCALE;
+      float pressure = grid.airGrid[std::clamp(ay * grid.airW + ax, 0,
+                                               (int)grid.airGrid.size() - 1)]
+                           .pressure;
+
+      dataPixels[i].r = (unsigned char)p.id;
+      dataPixels[i].g = (unsigned char)std::clamp((p.temp + 40.0f), 0.0f,
+                                                  255.0f); // -40..215 range
+      dataPixels[i].b =
+          (unsigned char)std::clamp(pressure * 20.0f, 0.0f, 255.0f);
+      dataPixels[i].a = 255;
 
       if (showHeatMap) {
         float heat = std::clamp(p.temp / 100.0f, -1.0f, 1.0f);
@@ -154,16 +170,17 @@ int main() {
         else
           pixels[i] = {0, 0, (unsigned char)(255 * std::abs(heat)), 255};
       } else {
-        // Calculate Heat Overlay
+        // Calculate Heat Overlay (with fade-out threshold)
         float t = p.temp;
-        if (t > 0) {
-          float factor = std::min(t / 100.0f, 1.0f);
+        if (t > 25.0f) { // Only glow if above "room temp"
+          float factor = std::min((t - 25.0f) / 100.0f, 1.0f);
+          factor *= factor; // Quadratic falloff for natural cooling look
           baseColor.r =
               (unsigned char)(baseColor.r + (255 - baseColor.r) * factor);
           baseColor.g = (unsigned char)(baseColor.g * (1.0f - factor * 0.5f));
           baseColor.b = (unsigned char)(baseColor.b * (1.0f - factor));
-        } else if (t < 0) {
-          float factor = std::min(std::abs(t) / 50.0f, 1.0f);
+        } else if (t < -5.0f) {
+          float factor = std::min(std::abs(t + 5.0f) / 40.0f, 1.0f);
           baseColor.r = (unsigned char)(baseColor.r * (1.0f - factor));
           baseColor.g =
               (unsigned char)(baseColor.g + (230 - baseColor.g) * factor);
@@ -174,6 +191,8 @@ int main() {
       }
     }
     UpdateTexture(tex, img.data);
+    UpdateTexture(dataTex, dataImg.data);
+    SetShaderValueTexture(waterShader, dataTexLoc, dataTex);
 
     BeginDrawing();
     ClearBackground({15, 15, 18, 255}); // Darker background
