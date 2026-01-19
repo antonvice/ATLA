@@ -30,6 +30,10 @@ int main() {
   Vector2 lastMousePos = {-1, -1};
   bool showHeatMap = false;
 
+  const int PALETTE_HEIGHT = 60;
+  const int SLOT_SIZE = 45;
+  const int SLOT_PADDING = 10;
+
   while (!WindowShouldClose()) {
     // --- Input ---
     if (IsKeyPressed(KEY_ONE))
@@ -74,9 +78,11 @@ int main() {
     brushSize = std::max(1, std::min(50, brushSize));
 
     Vector2 m = GetMousePosition();
+    bool isOverPalette = m.y < PALETTE_HEIGHT;
 
     // --- Airbending Gust (Middle Click or 'A' key) ---
-    if (IsMouseButtonDown(MOUSE_MIDDLE_BUTTON) || IsKeyDown(KEY_A)) {
+    if (!isOverPalette &&
+        (IsMouseButtonDown(MOUSE_MIDDLE_BUTTON) || IsKeyDown(KEY_A))) {
       static Vector2 lastM = m;
       float forceX = (m.x - lastM.x) * 0.2f;
       float forceY = (m.y - lastM.y) * 0.2f;
@@ -88,8 +94,8 @@ int main() {
                          Fade(LIGHTGRAY, 0.0f));
     }
 
-    if (IsMouseButtonDown(MOUSE_LEFT_BUTTON) ||
-        IsMouseButtonDown(MOUSE_RIGHT_BUTTON)) {
+    if (!isOverPalette && (IsMouseButtonDown(MOUSE_LEFT_BUTTON) ||
+                           IsMouseButtonDown(MOUSE_RIGHT_BUTTON))) {
       ElementID toPaint =
           IsMouseButtonDown(MOUSE_RIGHT_BUTTON) ? EMPTY : currentElement;
 
@@ -191,44 +197,86 @@ int main() {
       }
     }
 
-    // --- PREMIUM UI ---
-    // Main Panel
-    DrawRectangleRounded({10, 10, 360, 260}, 0.1f, 10, Fade(BLACK, 0.8f));
-    DrawRectangleRoundedLines({10, 10, 360, 260}, 0.1f, 10,
+    // 1. Top Palette
+    int hoveredElement = -1;
+    DrawRectangle(0, 0, W_WIDTH, PALETTE_HEIGHT, Fade(BLACK, 0.8f));
+    for (int i = 0; i < (int)COUNT; i++) {
+      int xPos = SLOT_PADDING + i * (SLOT_SIZE + SLOT_PADDING);
+      Rectangle slotRect = {(float)xPos, (float)SLOT_PADDING, (float)SLOT_SIZE,
+                            (float)SLOT_SIZE};
+
+      bool isHovering = CheckCollisionPointRec(m, slotRect);
+      if (isHovering)
+        hoveredElement = i;
+
+      // Draw Slot Background
+      Color slotColor = Fade(GRAY, 0.3f);
+      if (currentElement == i)
+        slotColor = RAYWHITE;
+      else if (isHovering)
+        slotColor = Fade(GRAY, 0.6f);
+
+      DrawRectangleRounded(slotRect, 0.2f, 5, slotColor);
+
+      // Draw Element Preview
+      Rectangle innerRect = {slotRect.x + 4, slotRect.y + 4, SLOT_SIZE - 8,
+                             SLOT_SIZE - 8};
+      DrawRectangleRounded(innerRect, 0.2f, 5, PROPS[i].color);
+
+      // Handle Click
+      if (isHovering && IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
+        currentElement = (ElementID)i;
+      }
+    }
+
+    // Draw Tooltip
+    if (hoveredElement != -1) {
+      const char *name = PROPS[hoveredElement].name.c_str();
+      int textW = MeasureText(name, 15);
+      Vector2 tooltipPos = {m.x + 15, m.y + 15};
+
+      // Keep tooltip on screen
+      if (tooltipPos.x + textW + 20 > W_WIDTH)
+        tooltipPos.x = m.x - textW - 25;
+      if (tooltipPos.y + 35 > W_HEIGHT)
+        tooltipPos.y = m.y - 35;
+
+      DrawRectangleRounded({tooltipPos.x, tooltipPos.y, (float)textW + 20, 26},
+                           0.3f, 5, Fade(BLACK, 0.9f));
+      DrawRectangleRoundedLines(
+          {tooltipPos.x, tooltipPos.y, (float)textW + 20, 26}, 0.3f, 5,
+          Fade(RAYWHITE, 0.3f));
+      DrawText(name, tooltipPos.x + 10, tooltipPos.y + 6, 15, RAYWHITE);
+    }
+
+    // 2. Slim Side Panel (Quick Reference)
+    float panelY = PALETTE_HEIGHT + 20;
+    DrawRectangleRounded({10, panelY, 280, 220}, 0.1f, 10, Fade(BLACK, 0.8f));
+    DrawRectangleRoundedLines({10, panelY, 280, 220}, 0.1f, 10,
                               Fade(RAYWHITE, 0.1f));
 
-    DrawText("ELEMENT CONTROL", 25, 25, 10, GRAY);
-    DrawText(TextFormat("%s", PROPS[currentElement].name.c_str()), 25, 40, 30,
-             PROPS[currentElement].color);
-
-    // Brush info
-    DrawText("BRUSH RADIUS", 25, 85, 10, GRAY);
-    DrawRectangle(25, 100, 310, 4, Fade(RAYWHITE, 0.1f));
-    DrawRectangle(25, 100, (int)(310 * (brushSize / 50.0f)), 4,
-                  PROPS[currentElement].color);
-    DrawText(TextFormat("%d px", brushSize), 25, 110, 15, RAYWHITE);
-
-    // Shortcuts
-    int yOff = 145;
-    DrawText("1-4: Rock, Sand, Water, Mud", 25, yOff, 13, GRAY);
-    DrawText("5-8: Fire, Ice, Steam, Lava", 25, yOff + 18, 13, GRAY);
-    DrawText("9, W, M: Snow, Wood, Metal", 25, yOff + 36, 13, GRAY);
-    DrawText("0: Eraser  |  X: ERASE ALL", 25, yOff + 54, 13,
-             {230, 80, 80, 255});
-    DrawText("A / Mid-Click: Air Gust", 25, yOff + 72, 12, GRAY);
-    DrawText("[ ]: Brush Size  |  C: Debug  |  H: Heat", 25, yOff + 90, 12,
-             DARKGRAY);
-
-    // Performance
-    DrawRectangleRounded({(float)W_WIDTH - 120, 10, 110, 40}, 0.2f, 10,
-                         Fade(BLACK, 0.8f));
-    DrawText(TextFormat("%d FPS", GetFPS()), W_WIDTH - 110, 20, 20,
+    // Stats
+    DrawText(TextFormat("%d FPS", GetFPS()), 25, panelY + 15, 20,
              (GetFPS() > 60 ? GREEN : MAROON));
+    DrawText(TextFormat("Brush: %d px", brushSize), 25, panelY + 40, 15,
+             RAYWHITE);
 
-    // Brush cursor
-    DrawCircleLines(m.x, m.y, brushSize * SCALE,
-                    Fade(PROPS[currentElement].color, 0.6f));
-    DrawCircle(m.x, m.y, 2, WHITE);
+    // Cleaner Shortcut Legend
+    int textY = panelY + 75;
+    const char *shortcuts[] = {"[A / Mid-Click] Air Gust", "[H] Toggle Heatmap",
+                               "[C] Toggle Chunks", "[X] Clear Screen",
+                               "[Scroll] Brush Size"};
+
+    for (int i = 0; i < 5; i++) {
+      DrawText(shortcuts[i], 25, textY + (i * 20), 13, GRAY);
+    }
+
+    // 3. Brush cursor (only if not over palette)
+    if (!isOverPalette) {
+      DrawCircleLines(m.x, m.y, brushSize * SCALE,
+                      Fade(PROPS[currentElement].color, 0.6f));
+      DrawCircle(m.x, m.y, 2, RAYWHITE);
+    }
 
     EndDrawing();
   }
