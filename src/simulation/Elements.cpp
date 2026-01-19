@@ -52,11 +52,43 @@ public:
 class CloneBehavior : public ElementBehavior {
 public:
   void update(int x, int y, ElementID id, Grid &grid) const override {
-    // TPT style clone: Produces whatever neighbor it touched first
-    // Simplified: just produces whatever is above it
-    ElementID target = grid.getPixel(x, y - 1);
-    if (target != EMPTY && target != CLNE) {
-      grid.setPixel(x, y + 1, target);
+    PixelData &p = grid.getPixelData(x, y);
+
+    // 1. If we don't have a target yet, look for one in all directions
+    if (p.life == 0) {
+      for (int dy = -1; dy <= 1; dy++) {
+        for (int dx = -1; dx <= 1; dx++) {
+          if (dx == 0 && dy == 0)
+            continue;
+          ElementID target = grid.getPixel(x + dx, y + dy);
+          if (target != EMPTY && target != CLNE && target != ROCK) {
+            p.life = (int)target; // "Capture" the element
+            return;
+          }
+        }
+      }
+    } else {
+      // 2. If we HAVE a target, try to spawn it in adjacent empty spaces
+      ElementID toClone = (ElementID)p.life;
+
+      // Randomize direction to look for empty spots
+      int startDir = GetRandomValue(0, 7);
+      int dx[] = {-1, 0, 1, -1, 1, -1, 0, 1};
+      int dy[] = {-1, -1, -1, 0, 0, 1, 1, 1};
+
+      for (int i = 0; i < 8; i++) {
+        int idx = (startDir + i) % 8;
+        int nx = x + dx[idx];
+        int ny = y + dy[idx];
+
+        if (grid.getPixel(nx, ny) == EMPTY) {
+          // Stochastic spawning to prevent instant-fill logic bombs
+          if (GetRandomValue(0, 10) < 3) {
+            grid.setPixel(nx, ny, toClone);
+            grid.markUpdated(nx, ny);
+          }
+        }
+      }
     }
   }
 };
