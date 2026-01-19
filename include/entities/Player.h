@@ -79,11 +79,36 @@ public:
       // just clear it
     }
 
-    // 4. Horizontal Resolution
-    pos.x += vel.x;
+    // 4. Horizontal Resolution with Step-Up Logic
+    float targetX = pos.x + vel.x;
+    float originalY = pos.y;
+    pos.x = targetX;
+
     if (checkCollision(grid)) {
-      pos.x -= vel.x;
-      vel.x *= -0.2f; // Slight bounce
+      bool stepped = false;
+      // Allow stepping up to roughly knee/waist height (e.g. 4-5 pixels)
+      // Increasing this makes traversal "easier"
+      float maxStep = 5.0f;
+
+      for (float step = 1.0f; step <= maxStep; step += 1.0f) {
+        // Try shifting the player UP by 'step'
+        pos.y = originalY - step;
+        if (!checkCollision(grid)) {
+          stepped = true;
+          break;
+        }
+      }
+
+      if (!stepped) {
+        // Obstacle too tall, simple stop (no bounce)
+        pos.y = originalY; // Reset Y
+        pos.x -= vel.x;    // Reset X
+        vel.x = 0;         // Stop momentum
+      } else {
+        // Climbed!
+        // We do NOT penalize velocity (vel.x *= 0.95f reduced) so movement
+        // feels fluid.
+      }
     }
 
     // 5. Vertical Resolution
@@ -97,10 +122,11 @@ public:
     }
 
     // 6. Thermal Damage
-    PixelData &p =
-        grid.getPixelData((int)(pos.x + size.x / 2), (int)(pos.y + size.y / 2));
-    if (p.temp > 80.0f) {
-      health -= (p.temp - 80.0f) * 0.01f;
+    int sampleX = std::clamp((int)(pos.x + size.x / 2), 0, grid.width - 1);
+    int sampleY = std::clamp((int)(pos.y + size.y / 2), 0, grid.height - 1);
+    PixelData &pHeat = grid.getPixelData(sampleX, sampleY);
+    if (pHeat.temp > 80.0f) {
+      health -= (pHeat.temp - 80.0f) * 0.015f;
     }
 
     // Decay velocity
