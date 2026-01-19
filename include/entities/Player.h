@@ -3,6 +3,7 @@
 
 #include "entities/Projectile.h"
 #include "raylib.h"
+#include "raymath.h"
 #include "simulation/Grid.h"
 
 enum class BenderClass { EARTH, FIRE, WATER, AIR };

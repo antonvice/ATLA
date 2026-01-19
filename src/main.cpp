@@ -1,3 +1,4 @@
+#include "entities/Player.h"
 #include "raylib.h"
 #include "raymath.h"
 #include "simulation/Elements.h"
@@ -21,6 +22,10 @@ int main() {
   Image img = GenImageColor(SIM_W, SIM_H, BLACK);
   Texture2D tex = LoadTextureFromImage(img);
   SetTextureFilter(tex, TEXTURE_FILTER_POINT);
+
+  BendingManager bm;
+  Character player({(float)SIM_W / 2, (float)SIM_H / 2}, BenderClass::FIRE);
+  bool playerMode = false;
 
   Shader waterShader = LoadShader(0, "assets/shaders/water.fs");
   int timeLoc = GetShaderLocation(waterShader, "time");
@@ -66,6 +71,11 @@ int main() {
     if (IsKeyPressed(KEY_ZERO))
       currentElement = EMPTY;
 
+    // TOGGLE PLAYER MODE
+    if (IsKeyPressed(KEY_SPACE)) {
+      playerMode = !playerMode;
+    }
+
     // TOGGLE HEATMAP
     if (IsKeyPressed(KEY_H))
       showHeatMap = !showHeatMap;
@@ -99,8 +109,9 @@ int main() {
                          Fade(LIGHTGRAY, 0.0f));
     }
 
-    if (!isOverPalette && (IsMouseButtonDown(MOUSE_LEFT_BUTTON) ||
-                           IsMouseButtonDown(MOUSE_RIGHT_BUTTON))) {
+    if (!isOverPalette && !playerMode &&
+        (IsMouseButtonDown(MOUSE_LEFT_BUTTON) ||
+         IsMouseButtonDown(MOUSE_RIGHT_BUTTON))) {
       ElementID toPaint =
           IsMouseButtonDown(MOUSE_RIGHT_BUTTON) ? EMPTY : currentElement;
 
@@ -132,6 +143,34 @@ int main() {
         }
       }
       lastMousePos = m;
+    } else if (playerMode) {
+      // Player Movement
+      float speed = 2.0f;
+      if (IsKeyDown(KEY_W))
+        player.pos.y -= speed;
+      if (IsKeyDown(KEY_S))
+        player.pos.y += speed;
+      if (IsKeyDown(KEY_A))
+        player.pos.x -= speed;
+      if (IsKeyDown(KEY_D))
+        player.pos.x += speed;
+
+      // Keep player inside simulation bounds
+      player.pos.x = std::clamp(player.pos.x, 0.0f, (float)SIM_W - 1);
+      player.pos.y = std::clamp(player.pos.y, 0.0f, (float)SIM_H - 1);
+
+      // Class Selection (Override 1-4 in Player Mode)
+      if (IsKeyPressed(KEY_ONE))
+        player.affinity = BenderClass::EARTH;
+      if (IsKeyPressed(KEY_TWO))
+        player.affinity = BenderClass::FIRE;
+      if (IsKeyPressed(KEY_THREE))
+        player.affinity = BenderClass::WATER;
+      if (IsKeyPressed(KEY_FOUR))
+        player.affinity = BenderClass::AIR;
+
+      Vector2 simMouse = {m.x / SCALE, m.y / SCALE};
+      player.update(simMouse, IsMouseButtonDown(MOUSE_LEFT_BUTTON), grid, bm);
     } else {
       lastMousePos = {-1, -1}; // Reset
     }
@@ -310,6 +349,35 @@ int main() {
       DrawCircleLines(m.x, m.y, brushSize * SCALE,
                       Fade(PROPS[currentElement].color, 0.6f));
       DrawCircle(m.x, m.y, 2, RAYWHITE);
+    }
+
+    if (playerMode) {
+      player.draw();
+
+      // Legend Overlay
+      int ly = PALETTE_HEIGHT + 20;
+      DrawRectangle(10, ly, 230, 145, Fade(BLACK, 0.8f));
+      DrawRectangleLines(10, ly, 230, 145, Fade(RAYWHITE, 0.2f));
+
+      DrawText("PLAYER MODE", 25, ly + 10, 20, YELLOW);
+      DrawText("WASD: Movement", 25, ly + 40, 16, RAYWHITE);
+      DrawText("1-4: Class Swapping", 25, ly + 60, 16, RAYWHITE);
+      DrawText("L-Click: Bending", 25, ly + 80, 16, RAYWHITE);
+      DrawText("SPACE: Exit Mode", 25, ly + 115, 16, GOLD);
+
+      const char *clsStr = "Current: FIRE";
+      Color clsCol = RED;
+      if (player.affinity == BenderClass::EARTH) {
+        clsStr = "Current: EARTH";
+        clsCol = BROWN;
+      } else if (player.affinity == BenderClass::WATER) {
+        clsStr = "Current: WATER";
+        clsCol = BLUE;
+      } else if (player.affinity == BenderClass::AIR) {
+        clsStr = "Current: AIR";
+        clsCol = LIGHTGRAY;
+      }
+      DrawText(clsStr, 25, ly + 145, 14, clsCol);
     }
 
     EndDrawing();
