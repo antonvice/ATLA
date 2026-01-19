@@ -388,15 +388,28 @@ void Grid::handleReactions(int x, int y) {
   }
 
   if (current == STEAM) {
-    // Steam condenses if it cools down significantly (ambient is ~0.0f)
-    if (cells[idx].temp < 15.0f) {
-      cells[idx].id = WATER;
-      // Kill kinetic energy when gas turns back into heavy liquid
-      cells[idx].vx *= 0.1f;
-      cells[idx].vy *= 0.1f;
-      updated[idx] = 1;
-      wakeNeighbors(x, y);
-      return;
+    // Steam condenses if it's cold AND clumped (Nucleation)
+    if (cells[idx].temp < 10.0f) {
+      int sNeighbors = 0;
+      if (getPixel(x, y - 1) == STEAM)
+        sNeighbors++;
+      if (getPixel(x, y + 1) == STEAM)
+        sNeighbors++;
+      if (getPixel(x - 1, y) == STEAM)
+        sNeighbors++;
+      if (getPixel(x + 1, y) == STEAM)
+        sNeighbors++;
+
+      // Require at least 2 neighbors (a cloud) and a very low chance (~1 in
+      // 5000 frames)
+      if (sNeighbors >= 2 && GetRandomValue(0, 5000) < 1) {
+        cells[idx].id = WATER;
+        cells[idx].vx *= 0.1f;
+        cells[idx].vy *= 0.1f;
+        updated[idx] = 1;
+        wakeNeighbors(x, y);
+        return;
+      }
     }
   }
 
