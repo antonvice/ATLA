@@ -213,8 +213,14 @@ void Grid::updateCell(int x, int y) {
             (PROPS[p.id].conductivity + PROPS[cells[nIdx].id].conductivity) *
             0.5f;
         float diff = (p.temp - cells[nIdx].temp) * conduct * 0.2f;
-        p.temp -= diff;
-        cells[nIdx].temp += diff;
+
+        if (std::abs(diff) > 0.01f) {
+          p.temp -= diff;
+          cells[nIdx].temp += diff;
+          // Keep chunks awake during heat transfer
+          wakeChunk(x, y);
+          wakeChunk(nx, ny);
+        }
       }
     }
   }
@@ -295,14 +301,17 @@ void Grid::movePixel(int x1, int y1, int x2, int y2) {
     }
   }
 
-  // Wake neighbors ONLY if we moved or changed something significant
-  // AND ensure we don't wake every single frame if not needed
+  // ALWAYS wake the destination chunk to ensure movement continues next frame
+  wakeChunk(x2, y2);
+
+  // If we moved across a border, wake the neighbors to prevent "border
+  // sticking"
   if (x1 / CHUNK_SIZE != x2 / CHUNK_SIZE ||
       y1 / CHUNK_SIZE != y2 / CHUNK_SIZE) {
     wakeNeighbors(x1, y1);
     wakeNeighbors(x2, y2);
   } else {
-    // Still wake neighbors for reactions if we just landed
+    // Landed in the same chunk? Mark for update to ensure reactions run
     markUpdated(x2, y2);
   }
 }
