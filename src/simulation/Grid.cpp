@@ -70,27 +70,51 @@ void Grid::update() {
 }
 
 void Grid::updateAir() {
-  // 1. Friction / Dissipation
-  for (auto &cell : airGrid) {
-    cell.vx *= 0.95f;
-    cell.vy *= 0.95f;
-    cell.pressure *= 0.98f;
+  // 1. Friction / Dissipation / Solid Interaction
+  for (int ay = 0; ay < airH; ay++) {
+    for (int ax = 0; ax < airW; ax++) {
+      AirCell &c = airGrid[ay * airW + ax];
+
+      // Check if this air cell is blocked by solids
+      if (isSolid(ax * AIR_SCALE + (AIR_SCALE / 2),
+                  ay * AIR_SCALE + (AIR_SCALE / 2))) {
+        c.vx = 0;
+        c.vy = 0;
+        c.pressure *= 0.5f; // Solids "absorb" pressure leaks
+        continue;
+      }
+
+      c.vx *= 0.95f;
+      c.vy *= 0.95f;
+      c.pressure *= 0.98f;
+    }
   }
 
-  // 2. Diffusion (High pressure pushes to low pressure)
-  // Basic implementation: neighbors average out
+  // 2. Pressure-to-Velocity Diffusion (The "Bounce" logic)
   for (int ay = 1; ay < airH - 1; ay++) {
     for (int ax = 1; ax < airW - 1; ax++) {
       AirCell &c = airGrid[ay * airW + ax];
 
-      // Pressure to Velocity
-      float dx = airGrid[ay * airW + (ax - 1)].pressure -
-                 airGrid[ay * airW + (ax + 1)].pressure;
-      float dy = airGrid[(ay - 1) * airW + ax].pressure -
-                 airGrid[(ay + 1) * airW + ax].pressure;
+      // Calculate Pressure Gradient (High to Low)
+      float pLeft = airGrid[ay * airW + (ax - 1)].pressure;
+      float pRight = airGrid[ay * airW + (ax + 1)].pressure;
+      float pUp = airGrid[(ay - 1) * airW + ax].pressure;
+      float pDown = airGrid[(ay + 1) * airW + ax].pressure;
 
-      c.vx += dx * 0.1f;
-      c.vy += dy * 0.1f;
+      float dx = pLeft - pRight;
+      float dy = pUp - pDown;
+
+      // Apply force to velocity based on pressure difference
+      c.vx += dx * 0.15f;
+      c.vy += dy * 0.15f;
+
+      // VORTEX EFFECT: Mix in neighbor velocities for swirling currents
+      c.vx += (airGrid[(ay - 1) * airW + ax].vx +
+               airGrid[(ay + 1) * airW + ax].vx) *
+              0.02f;
+      c.vy += (airGrid[ay * airW + (ax - 1)].vy +
+               airGrid[ay * airW + (ax + 1)].vy) *
+              0.02f;
     }
   }
 }
@@ -446,12 +470,33 @@ void Grid::handleReactions(int x, int y) {
         cells[nIdx].temp = 80.0f;
         updated[idx] = 1;
         updated[nIdx] = 1;
+
+        // BOILING EXPANSION: Build local pressure
+        int ax = x / AIR_SCALE;
+        int ay = y / AIR_SCALE;
+        if (ax >= 0 && ax < airW && ay >= 0 && ay < airH) {
+          airGrid[ay * airW + ax].pressure += 10.0f;
+        }
+
         wakeNeighbors(x, y);
         return;
       }
     }
 
-    // 4. BURNING WOOD REACTIONS
+    // 4. GAS REACTIONS (Condensation)
+    if (current == STEAM) {
+      if (neighbor == METAL || neighbor == ICE || neighbor == SNOW ||
+          cells[nIdx].temp < 10.0f) {
+        if (GetRandomValue(0, 100) < 5) { // 5% chance to condense per frame
+          cells[idx].id = WATER;
+          updated[idx] = 1;
+          wakeNeighbors(x, y);
+          return;
+        }
+      }
+    }
+
+    // 5. BURNING WOOD REACTIONS
     if (current == BWOOD) {
       if (neighbor == WOOD) {
         if (GetRandomValue(0, 100) < 5) {

@@ -261,22 +261,55 @@ void LiquidBehavior::update(int x, int y, ElementID myId, Grid &grid) const {
 
 // --- GasBehavior Implementation ---
 void GasBehavior::update(int x, int y, ElementID id, Grid &grid) const {
-  if (grid.canMoveTo(x, y - 1, id)) {
-    grid.movePixel(x, y, x, y - 1);
-  } else {
-    int dir = (GetRandomValue(0, 1) == 0) ? -1 : 1;
-    if (grid.canMoveTo(x + dir, y - 1, id)) {
-      grid.movePixel(x, y, x + dir, y - 1);
-    } else if (grid.canMoveTo(x - dir, y - 1, id)) {
-      grid.movePixel(x, y, x - dir, y - 1);
-    } else {
-      if (grid.canMoveTo(x + dir, y, id)) {
-        grid.movePixel(x, y, x + dir, y);
-      } else if (grid.canMoveTo(x - dir, y, id)) {
-        grid.movePixel(x, y, x - dir, y);
-      }
+  int ax = x / Grid::AIR_SCALE;
+  int ay = y / Grid::AIR_SCALE;
+
+  // 1. Kinetic Influence (Float on the air field)
+  PixelData &p = grid.getPixelData(x, y);
+  if (ax >= 0 && ax < grid.airW && ay >= 0 && ay < grid.airH) {
+    p.vx += grid.airGrid[ay * grid.airW + ax].vx * 0.1f;
+    p.vy += grid.airGrid[ay * grid.airW + ax].vy * 0.1f;
+  }
+
+  // 2. Get Local Pressure Gradient
+  float pLeft = (ax > 0) ? grid.airGrid[ay * grid.airW + (ax - 1)].pressure : 0;
+  float pRight = (ax < grid.airW - 1)
+                     ? grid.airGrid[ay * grid.airW + (ax + 1)].pressure
+                     : 0;
+  float pUp = (ay > 0) ? grid.airGrid[(ay - 1) * grid.airW + ax].pressure : 0;
+  float pDown = (ay < grid.airH - 1)
+                    ? grid.airGrid[(ay + 1) * grid.airW + ax].pressure
+                    : 0;
+
+  // Vector pointing toward LOW pressure
+  float gradX = pLeft - pRight;
+  float gradY = pUp - pDown;
+
+  // 3. Combine Gradient with Buoyancy
+  int moveY = -1; // Default buoyancy (rise)
+  if (gradY < -0.5f)
+    moveY = 1; // High pressure above pushes us down
+
+  int moveX = (gradX > 0.1f) ? 1 : ((gradX < -0.1f) ? -1 : 0);
+
+  // 4. Dispersion Search (Volumetric feel)
+  // Try: Straight Up -> Diagonals -> Horizontal
+  int dirX = (GetRandomValue(0, 100) < 50) ? -1 : 1;
+  int movesX[] = {moveX, dirX, -dirX, dirX * 2, -dirX * 2};
+
+  for (int dx : movesX) {
+    if (grid.canMoveTo(x + dx, y + moveY, id)) {
+      grid.movePixel(x, y, x + dx, y + moveY);
+      return;
     }
   }
+
+  // 5. Final fallback: pure horizontal diffusion
+  if (grid.canMoveTo(x + dirX, y, id)) {
+    grid.movePixel(x, y, x + dirX, y);
+  }
+
+  // 6. Random Dissipation
   if (GetRandomValue(0, 100) < 5)
     grid.setPixel(x, y, EMPTY);
 }
