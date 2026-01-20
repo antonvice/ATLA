@@ -24,6 +24,8 @@ const ElementProps PROPS[COUNT] = {
     {"Ash", {60, 60, 60, 255}, 0.1f, 0, true, false, true, 0, 0.1f},
     // SMOKE: Low negative density, High Disp=4, Life=90 (longer tail)
     {"Smoke", {40, 40, 45, 180}, -0.2f, 4, true, true, false, 90, 0.05f},
+    // GUST: Invisible-ish air particles
+    {"Gust", {200, 220, 255, 180}, -1.0f, 5, true, true, false, 30, 0.05f},
 };
 
 // Behavior classes
@@ -47,8 +49,10 @@ public:
 class FanBehavior : public ElementBehavior {
 public:
   void update(int x, int y, ElementID id, Grid &grid) const override {
-    // Fans inject velocity into air grid
-    grid.applyAirGust(x, y, 2.0f, 0.0f); // Simple rightward fan for now
+    // Fan spawns Gust particles to the right
+    if (grid.isEmpty(x + 1, y)) {
+      grid.setPixel(x + 1, y, GUST, 5.0f, 0.0f);
+    }
   }
 };
 
@@ -180,7 +184,8 @@ const ElementBehavior *BEHAVIORS[COUNT] = {
     &cloneBehavior,        // CLNE
     &burningWoodBehavior,  // BWOOD
     &ashBehavior,          // ASH
-    &gasBehavior           // SMOKE
+    &gasBehavior,          // SMOKE
+    &gasBehavior           // GUST (Use Gas Behavior)
 };
 
 // --- MovableSolidBehavior Implementation ---
@@ -269,57 +274,37 @@ void LiquidBehavior::update(int x, int y, ElementID myId, Grid &grid) const {
 
 // --- GasBehavior Implementation ---
 void GasBehavior::update(int x, int y, ElementID id, Grid &grid) const {
-  int ax = x / Grid::AIR_SCALE;
-  int ay = y / Grid::AIR_SCALE;
+  // Removed Air Grid Dependency
+  // Purely Buoyancy and Dispersion for now
 
-  // 1. Kinetic Influence (Float on the air field)
-  PixelData &p = grid.getPixelData(x, y);
-  if (ax >= 0 && ax < grid.airW && ay >= 0 && ay < grid.airH) {
-    p.vx += grid.airGrid[ay * grid.airW + ax].vx * 0.1f;
-    p.vy += grid.airGrid[ay * grid.airW + ax].vy * 0.1f;
-  }
+  // 1. Buoyancy (Move Up)
+  int moveY = -1;
 
-  // 2. Get Local Pressure Gradient
-  float pLeft = (ax > 0) ? grid.airGrid[ay * grid.airW + (ax - 1)].pressure : 0;
-  float pRight = (ax < grid.airW - 1)
-                     ? grid.airGrid[ay * grid.airW + (ax + 1)].pressure
-                     : 0;
-  float pUp = (ay > 0) ? grid.airGrid[(ay - 1) * grid.airW + ax].pressure : 0;
-  float pDown = (ay < grid.airH - 1)
-                    ? grid.airGrid[(ay + 1) * grid.airW + ax].pressure
-                    : 0;
-
-  // Vector pointing toward LOW pressure
-  float gradX = pLeft - pRight;
-  float gradY = pUp - pDown;
-
-  // 3. Combine Gradient with Buoyancy
-  int moveY = -1; // Default buoyancy (rise)
-  if (gradY < -0.5f)
-    moveY = 1; // High pressure above pushes us down
-
-  int moveX = (gradX > 0.1f) ? 1 : ((gradX < -0.1f) ? -1 : 0);
-
-  // 4. Dispersion Search (Volumetric feel)
-  // Try: Straight Up -> Diagonals -> Horizontal
+  // 2. Dispersion Search
+  // Look Up, Diagonals Up, Horizontal
   int dirX = (GetRandomValue(0, 100) < 50) ? -1 : 1;
-  int movesX[] = {moveX, dirX, -dirX, dirX * 2, -dirX * 2};
+  int movesX[] = {0, dirX, -dirX};
+  int movesY[] = {moveY, moveY, moveY};
 
-  for (int dx : movesX) {
-    if (grid.canMoveTo(x + dx, y + moveY, id)) {
-      grid.movePixel(x, y, x + dx, y + moveY);
+  // Try Up/Diagonal Up
+  for (int i = 0; i < 3; ++i) {
+    if (grid.canMoveTo(x + movesX[i], y + movesY[i], id)) {
+      grid.movePixel(x, y, x + movesX[i], y + movesY[i]);
       return;
     }
   }
 
-  // 5. Final fallback: pure horizontal diffusion
+  // 3. Horizontal Diffusion
   if (grid.canMoveTo(x + dirX, y, id)) {
     grid.movePixel(x, y, x + dirX, y);
   }
 
-  // 6. Random Dissipation
-  if (GetRandomValue(0, 100) < 5)
-    grid.setPixel(x, y, EMPTY);
+  // 4. Random Dissipation (if not Gust/lifetime managed elsewhere)
+  // GUST has lifetime managed by Grid usually, or handled here?
+  // Grid::update logic will likely handle physics-based movement (vx/vy).
+  // This behavior mainly handles "floating" when not being pushed hard.
+
+  // Random clean up if not handled
 }
 
 void FireBehavior::update(int x, int y, ElementID id, Grid &grid) const {

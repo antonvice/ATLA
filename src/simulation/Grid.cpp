@@ -11,10 +11,6 @@ Grid::Grid(int w, int h) : width(w), height(h) {
   chunkWidth = (w + CHUNK_SIZE - 1) / CHUNK_SIZE;
   chunkHeight = (h + CHUNK_SIZE - 1) / CHUNK_SIZE;
   chunks.assign(chunkWidth * chunkHeight, Chunk{true, false});
-
-  airW = w / AIR_SCALE;
-  airH = h / AIR_SCALE;
-  airGrid.assign(airW * airH, AirCell{0, 0, 0});
 }
 
 void Grid::wakeChunk(int x, int y) {
@@ -42,8 +38,7 @@ void Grid::markUpdated(int x, int y) {
 }
 
 void Grid::update() {
-  // 1. Air Field Update
-  updateAir();
+  // 1. Air Field Update (REMOVED)
 
   // 2. Prepare next state
   for (auto &chunk : chunks) {
@@ -66,79 +61,6 @@ void Grid::update() {
   for (int i = 0; i < chunks.size(); i++) {
     chunks[i].active = chunks[i].nextActive;
     chunks[i].nextActive = false;
-  }
-}
-
-void Grid::updateAir() {
-  // 1. Friction / Dissipation / Solid Interaction
-  for (int ay = 0; ay < airH; ay++) {
-    for (int ax = 0; ax < airW; ax++) {
-      AirCell &c = airGrid[ay * airW + ax];
-
-      // Check if this air cell is blocked by solids
-      if (isSolid(ax * AIR_SCALE + (AIR_SCALE / 2),
-                  ay * AIR_SCALE + (AIR_SCALE / 2))) {
-        c.vx = 0;
-        c.vy = 0;
-        c.pressure *= 0.5f; // Solids "absorb" pressure leaks
-        continue;
-      }
-
-      c.vx *= 0.95f;
-      c.vy *= 0.95f;
-      c.pressure *= 0.98f;
-    }
-  }
-
-  // 2. Pressure-to-Velocity Diffusion (The "Bounce" logic)
-  for (int ay = 1; ay < airH - 1; ay++) {
-    for (int ax = 1; ax < airW - 1; ax++) {
-      AirCell &c = airGrid[ay * airW + ax];
-
-      // Calculate Pressure Gradient (High to Low)
-      float pLeft = airGrid[ay * airW + (ax - 1)].pressure;
-      float pRight = airGrid[ay * airW + (ax + 1)].pressure;
-      float pUp = airGrid[(ay - 1) * airW + ax].pressure;
-      float pDown = airGrid[(ay + 1) * airW + ax].pressure;
-
-      float dx = pLeft - pRight;
-      float dy = pUp - pDown;
-
-      // Apply force to velocity based on pressure difference
-      c.vx += dx * 0.15f;
-      c.vy += dy * 0.15f;
-
-      // VORTEX EFFECT: Mix in neighbor velocities for swirling currents
-      c.vx += (airGrid[(ay - 1) * airW + ax].vx +
-               airGrid[(ay + 1) * airW + ax].vx) *
-              0.02f;
-      c.vy += (airGrid[ay * airW + (ax - 1)].vy +
-               airGrid[ay * airW + (ax + 1)].vy) *
-              0.02f;
-    }
-  }
-}
-
-void Grid::applyAirGust(int x, int y, float forceX, float forceY) {
-  int ax = x / AIR_SCALE;
-  int ay = y / AIR_SCALE;
-  if (ax < 0 || ax >= airW || ay < 0 || ay >= airH)
-    return;
-
-  for (int j = -1; j <= 1; j++) {
-    for (int i = -1; i <= 1; i++) {
-      int nax = ax + i;
-      int nay = ay + j;
-      if (nax >= 0 && nax < airW && nay >= 0 && nay < airH) {
-        AirCell &c = airGrid[nay * airW + nax];
-        c.vx += forceX;
-        c.vy += forceY;
-        c.pressure += (abs(forceX) + abs(forceY)) * 2.0f;
-
-        // Wake all chunks in this air region
-        wakeNeighbors(x + i * AIR_SCALE, y + j * AIR_SCALE);
-      }
-    }
   }
 }
 
@@ -183,7 +105,6 @@ void Grid::updateCell(int x, int y) {
     return;
 
   // 1. Thermal Conductivity (Optimized: only if there's heat to move)
-  // Re-ordered to start so heat transfer happens before reactions/movements
   if (std::abs(p.temp) > 0.01f) {
     int dx[] = {0, 0, 1, -1};
     int dy[] = {1, -1, 0, 0};
@@ -198,7 +119,6 @@ void Grid::updateCell(int x, int y) {
         float diff = (p.temp - cells[nIdx].temp) * conduct * 0.2f;
 
         if (std::abs(diff) > 0.01f) {
-          // Density-weighted heat transfer (Thermal Inertia)
           p.temp -= diff / std::max(1.0f, PROPS[p.id].density);
           cells[nIdx].temp +=
               diff / std::max(1.0f, PROPS[cells[nIdx].id].density);
@@ -212,11 +132,10 @@ void Grid::updateCell(int x, int y) {
   // 2. Reactions (Handle BEFORE any movement)
   handleReactions(x, y);
 
-  // Re-read condition after reaction
   if (p.id == EMPTY || updated[idx])
     return;
 
-  // 3. Kinetic Movement (The "Trait" that replaces Objects)
+  // 3. KINETIC MOVEMENT & MOMENTUM TRANSFER
   if (std::abs(p.vx) > 0.01f || std::abs(p.vy) > 0.01f) {
     p.rx += p.vx;
     p.ry += p.vy;
@@ -232,15 +151,24 @@ void Grid::updateCell(int x, int y) {
         p.rx -= moveX;
         p.ry -= moveY;
         movePixel(x, y, nextX, nextY);
-        // Decay velocity (friction/air resistance)
+        // Simple air friction
         int newIdx = getIndex(nextX, nextY);
-        cells[newIdx].vx *= 0.98f;
-        cells[newIdx].vy *= 0.98f;
-        return;
+        cells[newIdx].vx *= 0.95f;
+        cells[newIdx].vy *= 0.95f;
       } else {
-        // Collision! Transfer momentum or stop
-        p.vx = 0;
-        p.vy = 0;
+        // COLLISION: Transfer momentum to the thing we hit!
+        if (nextX >= 0 && nextX < width && nextY >= 0 && nextY < height) {
+          PixelData &target = cells[getIndex(nextX, nextY)];
+          if (target.id != EMPTY) {
+            // Transfer 70% of velocity to the target
+            target.vx += p.vx * 0.7f;
+            target.vy += p.vy * 0.7f;
+            wakeNeighbors(nextX, nextY);
+          }
+        }
+        // Stop the current particle
+        p.vx *= -0.2f; // Slight bounce
+        p.vy *= -0.2f;
         p.rx = 0;
         p.ry = 0;
       }
@@ -248,7 +176,18 @@ void Grid::updateCell(int x, int y) {
   }
 
   // 4. Behavioral Movement (Standard Gravity/Liquid flow)
-  if (p.id != EMPTY && !updated[idx]) {
+  // GUST has a life check.
+  if (p.id == GUST) {
+    if (GetRandomValue(0, 100) < 5) { // Random decay chance
+      p.life--;
+    }
+    if (p.life <= 0) {
+      setPixel(x, y, EMPTY);
+      return;
+    }
+    // Gust moves purely by kinetics (above) or just dissipates
+    // Does not use Standard Behavior if we want it to just fly
+  } else if (p.id != EMPTY && !updated[idx]) {
     BEHAVIORS[p.id]->update(x, y, p.id, *this);
   }
 }
@@ -257,7 +196,8 @@ void Grid::setPixel(int x, int y, ElementID id, float vx, float vy, float temp,
                     int life) {
   if (x < 0 || x >= width || y < 0 || y >= height)
     return;
-  cells[getIndex(x, y)] = {id, vx, vy, 0, 0, temp, life};
+  int finalLife = (life == 0) ? PROPS[id].lifetime : life;
+  cells[getIndex(x, y)] = {id, vx, vy, 0, 0, temp, finalLife};
   wakeNeighbors(x, y);
 }
 
@@ -395,12 +335,7 @@ void Grid::handleReactions(int x, int y) {
         }
       }
 
-      // BOILING EXPANSION: Inject pressure when the phase actually changes
-      int ax = x / AIR_SCALE;
-      int ay = y / AIR_SCALE;
-      if (ax >= 0 && ax < airW && ay >= 0 && ay < airH) {
-        airGrid[ay * airW + ax].pressure += 1.5f;
-      }
+      // BOILING EXPANSION: Inject pressure (REMOVED)
       wakeNeighbors(x, y);
       return;
     }

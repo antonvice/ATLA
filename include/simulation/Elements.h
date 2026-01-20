@@ -24,6 +24,7 @@ enum ElementID {
   BWOOD,
   ASH,
   SMOKE,
+  GUST,
   COUNT
 };
 

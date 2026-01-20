@@ -36,19 +36,14 @@ public:
   int width, height;
   int chunkWidth, chunkHeight;
   static constexpr int CHUNK_SIZE = 16;
-  static constexpr int AIR_SCALE = 8; // Air grid is 8x lower resolution
-
   std::vector<PixelData> cells;       // Replace ElementID vector
   std::vector<unsigned char> updated; // Use unsigned char for faster clearing
   std::vector<Chunk> chunks;
-  std::vector<AirCell> airGrid;
-  int airW, airH;
 
   Grid(int w, int h);
 
   void update();
-  void updateAir();
-  void applyAirGust(int x, int y, float forceX, float forceY);
+
   void clear();
   void setPixel(int x, int y, ElementID id, float vx = 0, float vy = 0,
                 float temp = 0, int life = 0);

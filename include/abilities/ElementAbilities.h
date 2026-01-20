@@ -15,8 +15,9 @@ public:
     Vector2 spawnPos = Vector2Add(origin, Vector2Scale(dir, 16.0f));
     Vector2 vel = Vector2Scale(dir, 20.0f);
     bm.spawnFirePureCA(spawnPos, vel, 10, grid);
-    grid.applyAirGust((int)spawnPos.x, (int)spawnPos.y, dir.x * 15.0f,
-                      dir.y * 15.0f);
+    // Kinetic Push
+    grid.setPixel((int)spawnPos.x, (int)spawnPos.y, GUST, dir.x * 15.0f,
+                  dir.y * 15.0f);
   }
 
   void executeHold(Vector2 mousePos, Vector2 playerPos, Grid &grid,
@@ -24,9 +25,11 @@ public:
     Vector2 origin = {playerPos.x + 3.0f, playerPos.y + 4.0f};
     Vector2 dir = Vector2Normalize(Vector2Subtract(mousePos, origin));
 
-    // CONE INJECTION
-    grid.applyAirGust((int)(origin.x + dir.x * 10),
-                      (int)(origin.y + dir.y * 10), dir.x * 5.0f, dir.y * 5.0f);
+    // CONE INJECTION - Replaced with Kinetic Gusts
+    if (inputDuration % 4 == 0) {
+      grid.setPixel((int)(origin.x + dir.x * 10), (int)(origin.y + dir.y * 10),
+                    GUST, dir.x * 5.0f, dir.y * 5.0f);
+    }
 
     // AMBIENT SMOKE
     if (inputDuration % 12 == 0) {
@@ -50,12 +53,6 @@ public:
       Vector2 fireSpawn = Vector2Add(origin, Vector2Scale(sprayDir, 12.0f));
       Vector2 vel = Vector2Scale(sprayDir, 12.0f);
       bm.spawnFirePureCA(fireSpawn, vel, 4, grid);
-
-      int ax = (int)fireSpawn.x / Grid::AIR_SCALE;
-      int ay = (int)fireSpawn.y / Grid::AIR_SCALE;
-      if (ax >= 0 && ax < grid.airW && ay >= 0 && ay < grid.airH) {
-        grid.airGrid[ay * grid.airW + ax].pressure += 4.0f;
-      }
     }
   }
 
@@ -64,20 +61,34 @@ public:
 
 class AirBending : public BendingAbility {
 public:
-  void executeTap(Vector2 mousePos, Vector2 playerPos, Grid &grid,
-                  BendingManager &bm) override {
-    Vector2 center = {playerPos.x + 3.0f, playerPos.y + 6.0f};
-    Vector2 dir = Vector2Normalize(Vector2Subtract(mousePos, center));
-    grid.applyAirGust((int)mousePos.x, (int)mousePos.y, dir.x * 15.0f,
-                      dir.y * 15.0f);
-  }
-
   void executeHold(Vector2 mousePos, Vector2 playerPos, Grid &grid,
                    BendingManager &bm) override {
-    Vector2 center = {playerPos.x + 3.0f, playerPos.y + 6.0f};
-    Vector2 dir = Vector2Normalize(Vector2Subtract(mousePos, center));
-    grid.applyAirGust((int)mousePos.x, (int)mousePos.y, dir.x * 2.0f,
-                      dir.y * 2.0f);
+    Vector2 origin = {playerPos.x + 3.0f, playerPos.y + 4.0f};
+    Vector2 dir = Vector2Normalize(Vector2Subtract(mousePos, origin));
+
+    // Spray "Gust" particles
+    for (int i = 0; i < 5; i++) {
+      float spread = ((float)GetRandomValue(-15, 15) / 100.0f);
+      float c = cos(spread), s = sin(spread);
+      Vector2 sprayDir = {dir.x * c - dir.y * s, dir.x * s + dir.y * c};
+
+      int sx = (int)origin.x + (int)(sprayDir.x * 5);
+      int sy = (int)origin.y + (int)(sprayDir.y * 5);
+
+      float speed = (float)GetRandomValue(8, 15);
+      grid.setPixel(sx, sy, GUST, sprayDir.x * speed, sprayDir.y * speed);
+    }
+  }
+
+  void executeTap(Vector2 mousePos, Vector2 playerPos, Grid &grid,
+                  BendingManager &bm) override {
+    // "Air Palm" - A localized burst of high-velocity gust particles
+    for (int i = 0; i < 360; i += 10) {
+      float rad = i * DEG2RAD;
+      Vector2 dir = {cos(rad), sin(rad)};
+      grid.setPixel((int)playerPos.x, (int)playerPos.y, GUST, dir.x * 20,
+                    dir.y * 20);
+    }
   }
 
   float getJumpBoost() override { return 1.5f; }
@@ -105,7 +116,8 @@ class WaterBending : public BendingAbility {
 public:
   void executeTap(Vector2 mousePos, Vector2 playerPos, Grid &grid,
                   BendingManager &bm) override {
-    grid.applyAirGust((int)mousePos.x, (int)mousePos.y, 0, 0); // Pressure pop
+    // Kinetic Push instead of pressure
+    grid.setPixel((int)mousePos.x, (int)mousePos.y, GUST, 0, -5.0f);
   }
 
   void executeHold(Vector2 mousePos, Vector2 playerPos, Grid &grid,

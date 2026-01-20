@@ -39,7 +39,6 @@ int main() {
   int brushSize = 5;
   Vector2 lastMousePos = {-1, -1};
   bool showHeatMap = false;
-  bool showAirVectors = false;
 
   const int PALETTE_HEIGHT = 60;
   const int SLOT_SIZE = 45;
@@ -102,7 +101,21 @@ int main() {
       static Vector2 lastM = m;
       float forceX = (m.x - lastM.x) * 0.2f;
       float forceY = (m.y - lastM.y) * 0.2f;
-      grid.applyAirGust((int)m.x / SCALE, (int)m.y / SCALE, forceX, forceY);
+
+      // Spawn GUST particles instead of applying force to grid
+      int mx = (int)m.x / SCALE;
+      int my = (int)m.y / SCALE;
+      if (mx >= 0 && mx < SIM_W && my >= 0 && my < SIM_H) {
+        grid.setPixel(mx, my, GUST, forceX * 10.0f, forceY * 10.0f, 20.0f, 60);
+        // Scatter a few around
+        for (int i = 0; i < 3; i++) {
+          int rx = mx + GetRandomValue(-2, 2);
+          int ry = my + GetRandomValue(-2, 2);
+          grid.setPixel(rx, ry, GUST, forceX * 10.0f, forceY * 10.0f, 20.0f,
+                        60);
+        }
+      }
+
       lastM = m;
 
       // Visual effect for air
@@ -185,17 +198,11 @@ int main() {
           p.id == EMPTY ? (Color){15, 15, 18, 255} : PROPS[p.id].color;
 
       // FILL DATA TEXTURE: R=ID, G=Temp(Normalized), B=Pressure
-      int ax = (i % SIM_W) / Grid::AIR_SCALE;
-      int ay = (i / SIM_W) / Grid::AIR_SCALE;
-      float pressure = grid.airGrid[std::clamp(ay * grid.airW + ax, 0,
-                                               (int)grid.airGrid.size() - 1)]
-                           .pressure;
-
+      // FILL DATA TEXTURE: R=ID, G=Temp(Normalized), B=Unused
       dataPixels[i].r = (unsigned char)p.id;
       dataPixels[i].g = (unsigned char)std::clamp((p.temp + 40.0f), 0.0f,
                                                   255.0f); // -40..215 range
-      dataPixels[i].b =
-          (unsigned char)std::clamp(pressure * 20.0f, 0.0f, 255.0f);
+      dataPixels[i].b = 0;
       dataPixels[i].a = 255;
 
       if (showHeatMap) {
@@ -246,54 +253,6 @@ int main() {
                                cy * Grid::CHUNK_SIZE * SCALE,
                                Grid::CHUNK_SIZE * SCALE,
                                Grid::CHUNK_SIZE * SCALE, Fade(GREEN, 0.3f));
-          }
-        }
-      }
-    }
-
-    // Visualize Air Pressure (Heat/Gas Debugging)
-    if (IsKeyDown(KEY_P)) {
-      for (int ay = 0; ay < grid.airH; ay++) {
-        for (int ax = 0; ax < grid.airW; ax++) {
-          float p = grid.airGrid[ay * grid.airW + ax].pressure;
-          if (p > 0.5f) {
-            DrawRectangle(ax * Grid::AIR_SCALE * SCALE,
-                          ay * Grid::AIR_SCALE * SCALE, Grid::AIR_SCALE * SCALE,
-                          Grid::AIR_SCALE * SCALE,
-                          Fade(BLUE, std::min(p / 20.0f, 0.8f)));
-          }
-        }
-      }
-    }
-
-    // TOGGLE AIR VECTORS
-    if (IsKeyPressed(KEY_V))
-      showAirVectors = !showAirVectors;
-
-    // Visualize Air Vectors (Press 'V')
-    if (showAirVectors) {
-      for (int ay = 0; ay < grid.airH; ay++) {
-        for (int ax = 0; ax < grid.airW; ax++) {
-          auto &c = grid.airGrid[ay * grid.airW + ax];
-
-          // Only draw if there's significant movement
-          if (std::abs(c.vx) > 0.1f || std::abs(c.vy) > 0.1f) {
-            Vector2 startPos = {(float)ax * Grid::AIR_SCALE * SCALE +
-                                    (Grid::AIR_SCALE * SCALE / 2),
-                                (float)ay * Grid::AIR_SCALE * SCALE +
-                                    (Grid::AIR_SCALE * SCALE / 2)};
-
-            // Scale line length by velocity magnitude
-            Vector2 endPos = {startPos.x + c.vx * 2.0f,
-                              startPos.y + c.vy * 2.0f};
-
-            // Color based on pressure (Blue = Low, Red = High)
-            Color flowCol = ColorFromHSV(
-                std::clamp(240.0f - c.pressure * 10.0f, 0.0f, 240.0f), 0.8f,
-                0.9f);
-
-            DrawLineV(startPos, endPos, Fade(flowCol, 0.6f));
-            DrawCircleV(endPos, 1, Fade(flowCol, 0.8f)); // Head of the vector
           }
         }
       }
