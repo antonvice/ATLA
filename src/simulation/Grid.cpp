@@ -104,6 +104,18 @@ void Grid::updateCell(int x, int y) {
   if (p.id == EMPTY || updated[idx])
     return;
 
+  // --- NEW: UNIVERSAL LIFETIME DECAY ---
+  // If an element has a lifetime > 0, it must age every frame
+  if (PROPS[p.id].lifetime > 0) {
+    p.life--;
+    if (p.life <= 0) {
+      // Specialized death: Steam/Smoke might turn into tiny bits of Ash or
+      // disappear
+      setPixel(x, y, EMPTY);
+      return;
+    }
+  }
+
   // 1. Thermal Conductivity (Optimized: only if there's heat to move)
   if (std::abs(p.temp) > 0.01f) {
     int dx[] = {0, 0, 1, -1};
@@ -355,7 +367,7 @@ void Grid::handleReactions(int x, int y) {
         sNeighbors++;
 
       // Require at least 2 neighbors (a cloud) and a very low chance (~1 in
-      // 5000 frames)
+      // 500,000 frames)
       if (sNeighbors >= 2 && GetRandomValue(0, 5000) < 1) {
         cells[idx].id = WATER;
         cells[idx].vx *= 0.1f;

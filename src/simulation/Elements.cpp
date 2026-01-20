@@ -9,10 +9,10 @@ const ElementProps PROPS[COUNT] = {
     {"Sand", {230, 190, 110, 255}, 2.0f, 0, true, false, true, 0, 0.1f},
     {"Water", {40, 120, 250, 255}, 1.0f, 5, true, false, false, 0, 0.3f},
     {"Mud", {80, 50, 20, 255}, 1.5f, 2, true, false, true, 0, 0.2f},
-    // FIRE: Negative density to rise, Disp=3, Life=40 (shorter than smoke)
-    {"Fire", {255, 100, 20, 255}, -1.0f, 3, true, true, false, 40, 0.5f},
+    // FIRE: Negative density to rise, Disp=3, Life=20 (shorter than smoke)
+    {"Fire", {255, 100, 20, 255}, -1.0f, 3, true, true, false, 20, 0.5f},
     {"Ice", {180, 220, 255, 255}, 0.9f, 0, true, false, true, 0, 0.4f},
-    {"Steam", {200, 200, 210, 150}, -0.5f, 5, true, true, false, 100, 0.02f},
+    {"Steam", {200, 200, 210, 150}, -0.5f, 5, true, true, false, 35, 0.02f},
     {"Lava", {255, 60, 0, 255}, 1.3f, 2, true, false, false, 0, 0.5f},
     {"Snow", {240, 245, 255, 255}, 0.8f, 0, true, false, true, 0, 0.1f},
     {"Wood", {120, 80, 40, 255}, 0.7f, 0, false, false, true, 0, 0.05f},
@@ -22,10 +22,10 @@ const ElementProps PROPS[COUNT] = {
     {"Clone", {255, 255, 0, 255}, 0.0f, 0, false, false, true, 0, 0.1f},
     {"BWood", {180, 60, 20, 255}, 0.6f, 0, false, false, true, 300, 0.1f},
     {"Ash", {60, 60, 60, 255}, 0.1f, 0, true, false, true, 0, 0.1f},
-    // SMOKE: Low negative density, High Disp=4, Life=90 (longer tail)
-    {"Smoke", {40, 40, 45, 180}, -0.2f, 4, true, true, false, 90, 0.05f},
+    // SMOKE: Low negative density, High Disp=4, Life=45 (longer tail)
+    {"Smoke", {40, 40, 45, 180}, -0.2f, 4, true, true, false, 45, 0.05f},
     // GUST: Invisible-ish air particles
-    {"Gust", {200, 220, 255, 180}, -1.0f, 5, true, true, false, 30, 0.05f},
+    {"Gust", {200, 220, 255, 180}, -1.0f, 5, true, true, false, 12, 0.05f},
 };
 
 // Behavior classes
