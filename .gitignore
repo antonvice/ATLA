@@ -1,0 +1,12 @@
+# Binaries
+bin/
+*.o
+atla_sim
+
+# IDEs
+.vscode/
+.DS_Store
+
+# Temporary files
+*.tmp
+*.log

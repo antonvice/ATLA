@@ -214,15 +214,15 @@ int main() {
       } else {
         // Calculate Heat Overlay (with fade-out threshold)
         float t = p.temp;
-        if (t > 25.0f) { // Only glow if above "room temp"
-          float factor = std::min((t - 25.0f) / 100.0f, 1.0f);
-          factor *= factor; // Quadratic falloff for natural cooling look
+        if (t > 150.0f) { // Only glow if significantly hot
+          float factor = std::min((t - 150.0f) / 1000.0f, 1.0f);
+          factor *= factor; // Quadratic falloff
           baseColor.r =
               (unsigned char)(baseColor.r + (255 - baseColor.r) * factor);
-          baseColor.g = (unsigned char)(baseColor.g * (1.0f - factor * 0.5f));
+          baseColor.g = (unsigned char)(baseColor.g * (1.0f - factor * 0.3f));
           baseColor.b = (unsigned char)(baseColor.b * (1.0f - factor));
-        } else if (t < -5.0f) {
-          float factor = std::min(std::abs(t + 5.0f) / 40.0f, 1.0f);
+        } else if (t < -10.0f) {
+          float factor = std::min(std::abs(t + 10.0f) / 100.0f, 1.0f);
           baseColor.r = (unsigned char)(baseColor.r * (1.0f - factor));
           baseColor.g =
               (unsigned char)(baseColor.g + (230 - baseColor.g) * factor);
