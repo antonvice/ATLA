@@ -141,6 +141,14 @@ void Grid::updateCell(int x, int y) {
     }
   }
 
+  // --- AMBIENT COOLING ---
+  if (std::abs(p.temp - 20.0f) > 0.1f) {
+    p.temp = p.temp * 0.995f + 20.0f * 0.005f;
+    if (std::abs(p.temp - 20.0f) > 1.0f) {
+      wakeChunk(x, y);
+    }
+  }
+
   // 2. Reactions (Handle BEFORE any movement)
   handleReactions(x, y);
 
@@ -209,7 +217,8 @@ void Grid::setPixel(int x, int y, ElementID id, float vx, float vy, float temp,
   if (x < 0 || x >= width || y < 0 || y >= height)
     return;
   int finalLife = (life == 0) ? PROPS[id].lifetime : life;
-  cells[getIndex(x, y)] = {id, vx, vy, 0, 0, temp, finalLife};
+  float finalTemp = (temp == 0.0f) ? PROPS[id].baseTemp : temp;
+  cells[getIndex(x, y)] = {id, vx, vy, 0, 0, finalTemp, finalLife};
   wakeNeighbors(x, y);
 }
 
@@ -445,8 +454,11 @@ void Grid::handleReactions(int x, int y) {
     // 2. FIRE REACTIONS
     if (current == FIRE) {
       if (neighbor == WOOD) {
-        if (GetRandomValue(0, 100) > 70) { // Faster combustion start
+        // Transfer heat to wood
+        cells[nIdx].temp += 25.0f;
+        if (cells[nIdx].temp > 100.0f || GetRandomValue(0, 100) > 80) {
           cells[nIdx].id = BWOOD;
+          cells[nIdx].temp = std::max(cells[nIdx].temp, 150.0f);
           updated[nIdx] = 1;
           wakeNeighbors(nx, ny);
         }
@@ -499,9 +511,11 @@ void Grid::handleReactions(int x, int y) {
     // 5. BURNING WOOD REACTIONS
     if (current == BWOOD) {
       if (neighbor == WOOD) {
-        if (GetRandomValue(0, 100) < 10) { // Faster spreading
+        // Heat up neighbor wood
+        cells[nIdx].temp += 15.0f;
+        if (cells[nIdx].temp > 150.0f || GetRandomValue(0, 100) < 10) {
           cells[nIdx].id = BWOOD;
-          cells[nIdx].temp = 100.0f;
+          cells[nIdx].temp = 200.0f;
           updated[nIdx] = 1;
           wakeNeighbors(nx, ny);
         }
@@ -515,6 +529,18 @@ void Grid::handleReactions(int x, int y) {
         updated[nIdx] = 1;
         wakeNeighbors(x, y);
         return;
+      }
+    }
+
+    // 6. GENERAL HEAT IGNITION (Wood gets too hot)
+    if (PROPS[current].baseTemp < 100.0f && cells[idx].temp > 250.0f) {
+      if (current == WOOD) {
+        if (GetRandomValue(0, 100) < 5) {
+          cells[idx].id = BWOOD;
+          updated[idx] = 1;
+          wakeNeighbors(x, y);
+          return;
+        }
       }
     }
   }

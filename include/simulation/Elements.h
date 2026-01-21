@@ -38,6 +38,7 @@ struct ElementProps {
   bool isSolid;       // Air field blocks or bounces off solid
   int lifetime;       // For disappearing elements like fire/steam
   float conductivity; // 0.0 (insulator) to 1.0 (perfect conductor)
+  float baseTemp;     // Default temperature when spawned
 };
 
 class ElementBehavior {
